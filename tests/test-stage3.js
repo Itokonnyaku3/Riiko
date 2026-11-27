@@ -1,5 +1,6 @@
 // 3面「静寂の湖」の本格テスト
 // 武器切り替え、ブーメラン遠隔攻撃・スタン、通路と水門、包囲戦ミィ乱入参戦、盾持ち敵、ハナ連れ去りドラマ演出
+// 3面から4面への引き継ぎ、はね橋、肉球の広間、再開
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
@@ -79,10 +80,12 @@ global.MapData = global.window.MapData;
 eval(fs.readFileSync(path.join(ROOT, "js/maps/stage1.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/maps/stage2.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/maps/stage3.js"), "utf8"));
+eval(fs.readFileSync(path.join(ROOT, "js/maps/stage4.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/scenario.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage1.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage2.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage3.js"), "utf8"));
+eval(fs.readFileSync(path.join(ROOT, "js/stages/stage4.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/engine.js"), "utf8"));
 
 const T = [];
@@ -469,14 +472,19 @@ ok("北の山道（やみのしろ）への出口扉が開く", gateExit.open ==
 
 // 9. 出口到達と次面（4面）への引き
 ok("3面の出口が存在する", !!S.exit);
-S.player.x = S.exit.x;
-S.player.y = S.exit.y;
+const stage3Exit = S.exit;
+const stage3Save = H.load();
+S.player.x = stage3Exit.x;
+S.player.y = stage3Exit.y;
 H.step(1 / 60);
 closeDialogue();
-ok("出口に到達してクリアできる", S.exit._done === true);
-ok("3面の次は4面（stage4）へ続く設定になっている", window.STAGES.stage3.next === "stage4");
+ok("3面の出口の会話後に4面へ進める", stage3Exit._done && S.stageId === "stage4");
+ok("4面のセーブに3面の進み具合を引き継ぎ、ブーメランとベルとミィを使える",
+  H.load().stageId === "stage4" && H.load().flags.templeCleared && H.load().flags.hasBoomerang &&
+  S.weapons.includes("boomerang") && S.fairy?.name === "ベル" && S.partner?.name === "ミィ");
 
 // 再開後も取得した武器と開いた門を引き継ぐ。
+localStorage.setItem("riiko_save_v1", JSON.stringify(stage3Save));
 G.start("stage3", { continue: true });
 ok("続きから再開すると、開いた宝箱とブーメランが残る",
   S.chests.find(c => c.id === chest.id).opened && S.weapons.includes("boomerang"));
@@ -496,10 +504,15 @@ ok("西の板橋は岩を大きくよけずに通り抜けられる", walkTo(830
 S.player.x = 1270;
 S.player.y = 1270;
 ok("水上神殿の回廊から本殿と北の出口まで歩ける", [
-  [1235, 1190], [1205, 1110], [1220, 1045], [1300, 980], [1350, 850], [1300, 700], [1300, 242],
+  [1235, 1190], [1205, 1110], [1220, 1045], [1300, 980], [1350, 850], [1300, 700],
+  [S.exit.x, S.exit.y + (S.exit.r || 40) + 10],
 ].every(([x, y]) => walkTo(x, y)));
 
 const previousSave = H.load();
+H.press("w", true);
+run(12);
+H.press("w", false);
+ok("3面を歩いて出ると4面の城に着く", S.stageId === "stage4");
 previousSave.flags = { fortTrapTriggered: true };
 previousSave.respawn = { x: 1300, y: 1450 };
 localStorage.setItem("riiko_save_v1", JSON.stringify(previousSave));
@@ -536,6 +549,61 @@ closeDialogue();
 G.start("stage3", { continue: true });
 ok("鉄柵を追加する前の編集マップでも、ミィ加入後は先へ進める",
   S.isCustomMap && S.flags.miiJoined && gate("gate_north").open);
+
+// 4面の入口。面選択からでも、覚えた武器と仲間を使って試せる。
+G.start("stage4", { continue: false });
+run(2);
+const bridge = S.gates.find(g => g.id === "gate_drawbridge");
+const windmill = S.crystalSwitches[0];
+const pawHall = S.gates.find(g => g.id === "gate_paw_hall");
+const boards = S.cooperativeSwitch;
+ok("面選択から4面を始めてもブーメランとミィがいる",
+  G.getStageList().some(stage => stage.id === "stage4") && S.weapons.includes("boomerang") && !!S.partner);
+ok("閉じたはね橋では堀を渡れない", !walkTo(540, 947) && S.player.y > 970 && bridge.bridgeProgress === 0);
+const shore = { x: S.player.x, y: S.player.y };
+S.player.x = windmill.x;
+S.player.y = windmill.y + 46;
+S.currentWeapon = "sword";
+key("keydown", "j");
+key("keyup", "j");
+ok("剣が届く距離でも、剣では風車を回せない", !windmill.active);
+S.player.x = shore.x;
+S.player.y = shore.y;
+run(40);
+key("keydown", "k");
+key("keyup", "k");
+key("keydown", " ");
+run(12);
+key("keyup", " ");
+for (let i = 0; i < 120 && !windmill.active; i++) run(1);
+ok("岸から北向きのブーメランで風車に当てられる", windmill.active && bridge.open);
+H.press("w", true);
+run(10);
+H.press("w", false);
+ok("橋が下り切るまでは向こう岸に進めない", bridge.bridgeProgress < 1 && S.player.y > 970);
+run(80);
+ok("橋が下りたら城の中まで歩ける", bridge.bridgeProgress === 1 && walkTo(540, 615));
+ok("城の入口を通ったあとから再開できる", H.load().respawn.y === 735 && H.load().flags.castleBridgeDown);
+
+ok("扉が閉じている間は回廊に進めない", !walkTo(540, 260) && !pawHall.open);
+ok("リイコは鉄ごうしを越えて肉球の板に乗れない", !walkTo(boards.cat.x, boards.cat.y));
+ok("足あとの板だけでは扉が開かない", walkTo(boards.player.x, boards.player.y) && !pawHall.open);
+ok("板を離れ、広間の中でミィに指示を出せる", walkTo(540, 617));
+H.catTo(boards.cat.x + 19, boards.cat.y - 12);
+run(145);
+ok("ミィはタップした肉球の板に向かい、扉を開けるまで待つ",
+  S.partner.state === "hold" && !pawHall.open && Math.hypot(S.partner.x - boards.cat.x, S.partner.y - boards.cat.y) < 12);
+H.catTo(480, 550);
+run(100);
+ok("別の場所をタップするとミィは板を離れる", S.partner.state === "follow");
+H.catTo(boards.cat.x, boards.cat.y);
+run(105);
+ok("ミィが待つ肉球とリイコの足あとで扉が開く",
+  walkTo(boards.player.x, boards.player.y) && pawHall.open && S.flags.castleHallOpen && S.partner.state === "follow");
+ok("扉を通って次の回廊に着ける", walkTo(540, 215) && S.flags.castleReachedCorridor);
+G.start("stage4", { continue: true });
+ok("つづきから始めても橋と扉は開いていて回廊から再開できる",
+  S.gates.every(g => g.open) && S.respawn.y === 246 && S.player.y === 246);
 
 // 結果出力
 let err = 0;

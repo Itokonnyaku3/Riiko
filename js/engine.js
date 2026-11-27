@@ -1293,6 +1293,8 @@
     if (hintBtn) hintBtn.classList.toggle("hidden", !G.fairy);
     G.triggers = (scenario.triggers || []).map((t) => ({ ...t, _done: false, _inside: false }));
     G.checkpoints = (scenario.checkpoints || []).map((c) => ({ ...c, _done: false }));
+    G.cooperativeSwitch = scenario.cooperativeSwitch || null;
+    G.drawStageGround = scenario.drawGround || null;
 
     // とびら：かべ(木/レンガ)を 障害物に くわえる（あいたら 消える）
     G.gates = (scenario.gates || []).filter(condOk).map((g) => ({
@@ -1304,6 +1306,7 @@
       _inside: false,
     }));
     for (const g of G.gates) {
+      if (g.bridge) g.bridgeProgress = g.open ? 1 : 0;
       if (g.open) continue;
       for (const w of g.wall || []) {
         G.obstacles.push({ ...w, gateId: g.id });
@@ -1457,6 +1460,7 @@
     const r = radius || PLAYER_R;
 
     for (const o of G.obstacles) {
+      if (o.catPassable && ent === G.partner) continue;
       const ox = o.x;
       const oy = o.y + (o.r ? o.r * 0.2 : 0);
       const or = o.r;
@@ -1482,6 +1486,7 @@
   function isTerrainPassable(ent, x, y) {
     if (typeof MapData === "undefined" || !MapData.isPassable || !G.world) return true;
     const footOffset = (ent.size || 44) * 0.28;
+    if (G.gates.some(g => g.open && g.bridgeProgress === 1 && MapData.inArea(g.bridge, x, y + footOffset, 0))) return true;
     return MapData.isPassable(G.world, x, y + footOffset);
   }
 
@@ -1539,15 +1544,16 @@
   }
 
   // ---- しょうがいぶつを「自動でよける」進む向きの計算 ----
-  function steerAround(x, y, dirX, dirY, radius) {
+  function steerAround(ent, dirX, dirY, radius) {
     let ax = dirX,
       ay = dirY;
     const footOffset = 44 * 0.28;
-    const fx = x;
-    const fy = y + footOffset;
+    const fx = ent.x;
+    const fy = ent.y + footOffset;
     const r = radius || PLAYER_R;
 
     for (const o of G.obstacles) {
+      if (o.catPassable && ent === G.partner) continue;
       const ox = o.x;
       const oy = o.y + (o.r ? o.r * 0.2 : 0);
       const or = o.r;
@@ -1588,7 +1594,7 @@
     let dirX = dx / d,
       dirY = dy / d;
     if (avoid) {
-      const s = steerAround(ent.x, ent.y, dirX, dirY, radius);
+      const s = steerAround(ent, dirX, dirY, radius);
       dirX = s.x;
       dirY = s.y;
     }
@@ -1655,8 +1661,32 @@
     if (G.partner.state === "rest") return;
     G.partner.target = null;
     G.partner.state = "goto";
-    G.partner.gotoX = clamp(wx, 10, G.world.width - 10);
-    G.partner.gotoY = clamp(wy, 10, G.world.height - 10);
+    const puzzle = G.cooperativeSwitch;
+    const board = puzzle && !G.flags[puzzle.flag] && puzzle.cat;
+    const onBoard = board && dist(wx, wy, board.x, board.y) <= board.r;
+    G.partner.gotoX = onBoard ? board.x : clamp(wx, 10, G.world.width - 10);
+    G.partner.gotoY = onBoard ? board.y : clamp(wy, 10, G.world.height - 10);
+  }
+
+  function orderedToBoard(pt, puzzle) {
+    return puzzle && !G.flags[puzzle.flag] && pt.gotoX === puzzle.cat.x && pt.gotoY === puzzle.cat.y;
+  }
+
+  function updateCooperativeSwitch() {
+    const puzzle = G.cooperativeSwitch;
+    const pt = G.partner;
+    if (!pt || pt.state !== "hold" || !orderedToBoard(pt, puzzle)) return;
+    const board = puzzle.player;
+    if (dist(G.player.x, G.player.y, board.x, board.y) > board.r) return;
+    const gate = G.gates.find(g => g.id === puzzle.targetGateId);
+    if (!gate) return;
+    G.flags[puzzle.flag] = true;
+    pt.state = "follow";
+    setGateOpen(gate, true);
+    Sfx.play("solved");
+    addFloater(gate.x, gate.y - 44, "ふたりで あいた！", "#ffe696");
+    madeProgress();
+    saveGame();
   }
 
   // =========================================================
@@ -1883,14 +1913,13 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     if (s.flag) G.flags[s.flag] = true;
     Sfx.play("switch");
     Sfx.play("solved");
-    addFloater(s.x, s.y - 32, "スイッチON！✨", "#55ffaa");
+    if (!s.gatePraise) addFloater(s.x, s.y - 32, "スイッチON！✨", "#55ffaa");
     G.shake = 6;
     if (s.targetGateId) {
       for (const g of G.gates) {
         if (g.id === s.targetGateId) {
-          g.open = true;
-          G.obstacles = G.obstacles.filter((o) => o.gateId !== g.id);
-          addFloater(g.x || s.x, g.y || s.y, "ゲートが開いた！🚪", "#ffff88");
+          setGateOpen(g, true);
+          addFloater(g.x || s.x, g.y || s.y, s.gatePraise || "ゲートが開いた！🚪", "#ffff88");
         }
       }
     }
@@ -1975,7 +2004,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
     // 剣でのクリスタルスイッチ起動
     for (const s of (G.crystalSwitches || [])) {
-      if (s.active) continue;
+      if (s.active || s.boomerangOnly) continue;
       const d = Math.hypot(s.x - p.x, s.y - p.y);
       if (d < reach + (s.r || 24)) {
         activateCrystalSwitch(s);
@@ -2138,6 +2167,9 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       return;
     }
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 40);
+    for (const g of G.gates) {
+      if (g.open && g.bridgeProgress < 1) g.bridgeProgress = Math.min(1, g.bridgeProgress + 0.9 * dt);
+    }
 
     // やられて いる あいだ
     if (G.downT > 0) {
@@ -2154,6 +2186,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     }
     updateBoomerang(dt); // 風のブーメラン
     updatePartner(dt);
+    updateCooperativeSwitch();
     checkFairyJoin();
     if (G.fairy) updateFairy(dt);
     updateEnemies(dt);
@@ -2397,7 +2430,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       }
       // ★復帰地点が障害物にめり込んでいる場合は、安全な初期位置へ戻す（フェイルセーフ）
       if (!isSafePosition(G.player.x, G.player.y, PLAYER_R) ||
-          (id === "stage3" && !isTerrainPassable(G.player, G.player.x, G.player.y))) {
+          ((id === "stage3" || id === "stage4") && !isTerrainPassable(G.player, G.player.x, G.player.y))) {
         const safe = findSafeSpawn(sc);
         G.player.x = safe.x;
         G.player.y = safe.y;
@@ -2485,7 +2518,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         saveGame();
         return;
       }
-      if (g.fence || g.defeatGroup) continue;
+      if (g.fence || g.defeatGroup || g.switchOnly) continue;
       const have = G.items[g.requireKey] || 0;
       if (have >= g.requireCount) {
         g.open = true;
@@ -2584,6 +2617,8 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     pt.bob += dt * 6;
     pt.wanderT += dt;
 
+    if (pt.state === "hold") return;
+
     // つかれて休んでいる
     if (pt.state === "rest") {
       pt.restT -= dt;
@@ -2600,7 +2635,9 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     if (pt.state === "goto") {
       const d = dist(pt.x, pt.y, pt.gotoX, pt.gotoY);
       if (d < 12) {
-        pt.state = "follow"; // ついたら また ついてくる
+        // 肉球の板だけは、もう一人が来るまでその場に待つ。
+        pt.state = orderedToBoard(pt, G.cooperativeSwitch) ? "hold" : "follow";
+        if (pt.state === "hold") Sfx.play("switch");
       } else {
         stepToward(pt, pt.gotoX, pt.gotoY, 240, dt, CAT_R, true);
       }
@@ -3626,6 +3663,12 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     ctx.restore();
 
     drawAreas(ox, oy); // あるける じめん（マップ作成ツールで ぬった ところ）
+    if (G.drawStageGround) {
+      ctx.save();
+      ctx.translate(ox, oy);
+      G.drawStageGround(ctx, G);
+      ctx.restore();
+    }
     drawCastleSky(ox, oy);
     drawGrid();
 
@@ -3781,7 +3824,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
     // とびら
     for (const g of G.gates) {
-      if (g.fence || (g.open && g.hideWhenOpen)) continue;
+      if (g.fence || g.customDraw || (g.open && g.hideWhenOpen)) continue;
       if (!onScreen(g.x, g.y, 60)) continue;
       renderables.push({
         baseY: g.y + 18,
@@ -3907,7 +3950,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
     // クリスタルスイッチ（遠隔スイッチ）
     for (const s of (G.crystalSwitches || [])) {
-      if (!onScreen(s.x, s.y, 60)) continue;
+      if (s.customDraw || !onScreen(s.x, s.y, 60)) continue;
       renderables.push({
         baseY: s.y + 12,
         draw: () => {
