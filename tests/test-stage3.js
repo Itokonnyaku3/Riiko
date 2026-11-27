@@ -1,5 +1,5 @@
 // 3面「静寂の湖」の本格テスト
-// 武器切り替え、ブーメラン遠隔攻撃・スタン、選択肢分岐、包囲戦ミィ乱入参戦、盾持ち敵、ハナ連れ去りドラマ演出
+// 武器切り替え、ブーメラン遠隔攻撃・スタン、通路と水門、包囲戦ミィ乱入参戦、盾持ち敵、ハナ連れ去りドラマ演出
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
@@ -50,8 +50,9 @@ global.requestAnimationFrame = () => 1;
 global.performance = { now: () => 0 };
 global.setTimeout = (fn) => { fn(); return 0; };
 global.clearTimeout = () => {};
+const input = mkEl("window");
 global.window = {
-  addEventListener: () => {},
+  addEventListener: input.addEventListener,
   devicePixelRatio: 1,
   innerWidth: 1280,
   innerHeight: 800,
@@ -93,11 +94,28 @@ const closeDialogue = () => {
   for (let i = 0; i < 40 && dialogOpen(); i++)
     els["dialogue"].dispatch("pointerdown", { stopPropagation() {} });
 };
+const key = (type, key, repeat = false) => input.dispatch(type, { key, repeat, preventDefault() {} });
 const run = (n) => {
   for (let i = 0; i < n; i++) {
     H.step(1 / 60);
     if (dialogOpen() && !H.dialogue.showingChoices) closeDialogue();
   }
+};
+
+const walkTo = (x, y) => {
+  for (let i = 0; i < 420; i++) {
+    const dx = x - S.player.x;
+    const dy = y - S.player.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 5) {
+      G.setStick(0, 0);
+      return true;
+    }
+    G.setStick(dx / length, dy / length);
+    run(1);
+  }
+  G.setStick(0, 0);
+  return false;
 };
 
 console.log("=== 3面「静寂の湖」本格実装テスト ===");
@@ -113,26 +131,22 @@ ok("3面『静寂の湖』から開始できる", S.stageId === "stage3");
 ok("初期位置が湖畔の船着き場（y: 3550付近）にある", S.player && Math.abs(S.player.y - 3550) < 50);
 ok("妖精ベルが最初から帯同している", S.fairy !== null && S.fairy.name === "ベル");
 ok("初期状態では相棒猫ミィはまだ加入していない（null）", S.partner === null);
-ok("武器リストに『けん』と『ブーメラン』を所持している", Array.isArray(S.weapons) && S.weapons.includes("sword") && S.weapons.includes("boomerang"));
+ok("宝箱を開ける前は剣だけを所持している", S.weapons.length === 1 && S.weapons[0] === "sword");
+ok("取得前は武器の切り替えボタンが隠れている", els["btn-weapon-swap"].classList.contains("hidden"));
 ok("初期装備武器は『けん』である", S.currentWeapon === "sword");
 
 // 湖そのものは通れず、上に重なった木道・浅瀬だけを歩ける
 ok("湖の深い水は通行できない", MapData.isPassable(S.world, 1300, 3200) === false);
 ok("西ルートの木道は通行できる", MapData.isPassable(S.world, 900, 3250) === true);
-ok("東ルートの浅瀬は通行できる", MapData.isPassable(S.world, 1500, 3330) === true);
+ok("東ルートの浅瀬は通行できる", MapData.isPassable(S.world, 1740, 3330) === true);
 
-// 中央から湖へ直進してルートを飛ばせない
-const introForTerrainTest = S.triggers.find(t => t.id === "trig_s3_intro");
-introForTerrainTest._done = true;
+// 中央の船着き場から湖に入れず、岸の道は右の宝箱まで歩ける
 S.player.x = 1300;
 S.player.y = 3350;
 H.press("w", true);
 run(90);
 H.press("w", false);
-ok("中央から湖へ入れず、左右どちらかのルートを選ぶ必要がある", S.player.y >= 3275, "y=" + Math.round(S.player.y));
-S.player.x = 1300;
-S.player.y = 3550;
-// 移動テスト中に敵AIも進むため、以降の戦闘テスト用に面を初期化する
+ok("中央の船着き場から深い水には入れない", S.player.y >= 3220, "y=" + Math.round(S.player.y));
 G.start("stage3", { continue: false });
 
 ok("コード実装イベントに発火条件と結果の説明がある",
@@ -146,34 +160,108 @@ drawn.length = 0;
 H.step(1 / 60);
 ok("アイテム鍵ではない門をHUDカウンターに出さない", !drawn.some(d => d.x === 25 && d.y === 32));
 
-// 2. 武器切り替え（剣 ⇔ ブーメラン）と投擲・スタン・回収テスト
-H.swapWeapon();
-ok("武器切り替えで現在武器がブーメラン（boomerang）になる", S.currentWeapon === "boomerang");
-ok("画面ボタンの表示が🪃に変化する", els["btn-sword"].textContent === "🪃");
+// 2. 宝箱の取得と、キー・画面ボタンの長押し
+const chest = S.chests.find(c => c.set === "hasBoomerang");
+const firstChest = window.MAPS.stage1.chests[0];
+ok("宝箱は出発点の右側にあり、1面の開閉画像を使う",
+  chest.x > S.player.x && chest.closedSprite === firstChest.closedSprite && chest.openSprite === firstChest.openSprite);
+H.press("ArrowRight", true);
+run(86);
+H.press("ArrowRight", false);
+ok("出発点から右を押し続けるだけで宝箱が開く", chest.opened);
+ok("宝箱を開けるとブーメランを取得して装備する",
+  chest.opened && S.flags.hasBoomerang && S.currentWeapon === "boomerang");
+ok("取得後は画面の武器ボタンが🪃になる", els["btn-sword"].textContent === "🪃");
 
-// ブーメラン投擲
-H.face(0, -1); // 北を向く
-H.useWeapon();
-ok("ブーメランを投擲すると飛行オブジェクトが生成される", S.boomerang !== null);
-ok("ブーメランの飛行速度が設定されている", S.boomerang.speed > 0);
-
-// 数フレーム進めてブーメランが飛行し、戻って手元に回収されるか
-for (let i = 0; i < 200 && S.boomerang; i++) {
-  H.step(1 / 60);
+S.player.x = 1330;
+S.player.y = 3570;
+const startX = S.player.x;
+const startY = S.player.y;
+H.face(1, 0); // 東向き。右側は画面下。
+key("keydown", " ");
+run(5);
+key("keydown", " ", true);
+ok("スペースを押している間は、繰り返し入力でも投げない", S.boomerang === null);
+key("keyup", " ");
+const short = S.boomerang;
+ok("スペースを離すと投げる", !!short);
+run(6);
+ok("東向きに投げると、下側から前方へ曲がる", short.y > startY && short.x > startX);
+let passedLeft = false;
+for (let i = 0; i < 65 && S.boomerang; i++) {
+  run(1);
+  if (short.y < startY - 10) passedLeft = true;
 }
-ok("飛行したブーメランは弧を描いてプレイヤーの手元に自動回収される", S.boomerang === null);
+ok("円の反対側も通って投げた手元へ戻る",
+  passedLeft && S.boomerang === null && Math.hypot(short.x - startX, short.y - startY) < 0.01);
+
+key("keydown", " ");
+key("keyup", " ");
+const firstThrow = S.boomerang;
+key("keydown", " ");
+run(90);
+key("keyup", " ");
+ok("飛んでいる間に押し始めても、回収後に離せば次を投げられる",
+  firstThrow && S.boomerang && S.boomerang !== firstThrow && S.boomerang.radius > firstThrow.radius);
+run(130);
+
+S.player.x = 1250;
+S.player.y = 3500;
+const movingStartX = S.player.x;
+const movingStartY = S.player.y;
+H.face(0, -1);
+key("keydown", " ");
+run(62);
+key("keyup", " ");
+const long = S.boomerang;
+ok("長押しで円が大きくなる", long && long.radius > short.radius * 2);
+H.press("d", true);
+run(14);
+H.press("d", false);
+H.press("s", true);
+run(16);
+H.press("s", false);
+let oppositeSide = false;
+for (let i = 0; i < 120 && S.boomerang; i++) {
+  run(1);
+  if (long.x < movingStartX - 30) oppositeSide = true;
+}
+ok("歩いて最初の場所から離れても追尾し、現在の手元に戻る",
+  oppositeSide && S.boomerang === null &&
+  Math.hypot(long.x - S.player.x, long.y - S.player.y) < 0.01 &&
+  Math.hypot(long.x - movingStartX, long.y - movingStartY) > 25);
+
+const button = els["btn-sword"];
+const pointer = { pointerId: 7, preventDefault() {}, stopPropagation() {} };
+H.face(0, -1);
+button.dispatch("pointerdown", pointer);
+run(18);
+ok("画面のボタンでも押している間は投げない", S.boomerang === null);
+button.dispatch("pointerup", pointer);
+ok("画面のボタンを離すとためた分だけ投げる", S.boomerang && S.boomerang.radius > short.radius);
+run(130);
+button.dispatch("pointerdown", pointer);
+button.dispatch("pointercancel", pointer);
+button.dispatch("pointerup", pointer);
+ok("タッチが取り消された場合は投げない", S.boomerang === null);
+key("keydown", " ");
+H.dialogue.open("ベル", ["テスト会話"]);
+key("keyup", " ");
+closeDialogue();
+ok("ためている途中で会話に入ると、キーを離しても投げない", S.boomerang === null);
 
 // 3. 敵へのスタン攻撃テスト
 const testEnemy = S.enemies.find(e => e.id === "s3_e1");
 ok("西ルートに敵（コウモリ）が存在する", !!testEnemy);
 // プレイヤーの北に配置してブーメランを当てる
 testEnemy.x = S.player.x;
-testEnemy.y = S.player.y - 70;
+testEnemy.y = S.player.y - 105;
+testEnemy.speed = 0.01;
 const prevHp = testEnemy.hp;
 S.player.atkCd = 0;
 H.face(0, -1);
 H.useWeapon();
-for (let i = 0; i < 30 && testEnemy.hp === prevHp; i++) {
+for (let i = 0; i < 55 && testEnemy.hp === prevHp; i++) {
   H.step(1 / 60);
 }
 ok("ブーメランが敵に当たるとダメージを与える", testEnemy.hp < prevHp);
@@ -220,11 +308,15 @@ ok("東ルートの水門ゲートが存在する", !!gateEast && !gateEast.open
 
 // ブーメランでスイッチを狙い撃つ
 H.swapWeapon(); // ブーメランへ
-S.player.x = sw.x - 15; // 旋回軌道に合わせてスイッチの真南〜南西
-S.player.y = sw.y + 110;
+S.player.x = 1910;
+S.player.y = 2970;
+ok("水晶を狙う岩場は通行でき、水晶の手前は深い水", MapData.isPassable(S.world, 1910, 2989) &&
+  !MapData.isPassable(S.world, 2025, 2780));
 S.player.atkCd = 0;
-H.face(0, -1);
-H.useWeapon();
+H.face(1, -1);
+key("keydown", " ");
+run(55);
+key("keyup", " ");
 for (let i = 0; i < 60 && !sw.active; i++) {
   H.step(1 / 60);
 }
@@ -240,25 +332,23 @@ S.boomerang = null;
 // スイッチのメッセージダイアログを閉じる
 closeDialogue();
 
-// 6. 会話の選択肢分岐テスト
+// 6. 湖畔には看板もルート選択の会話も出ない
 const introTrig = S.triggers.find(t => t.id === "trig_s3_intro");
-ok("冒頭のベル会話トリガーが存在する", !!introTrig);
-// トリガー位置へ移動
+ok("開始地点にルートを選ばせる看板がない", !S.npcs.some(n => n.sprite === "🪧"));
 S.player.x = introTrig.x;
 S.player.y = introTrig.y;
 H.step(1 / 60);
-ok("会話ウィンドウが開く", dialogOpen());
+ok("ベルが行き先を話すが、選択ボタンは出ない",
+  dialogOpen() && !H.dialogue.showingChoices && !H.dialogue.choices);
+closeDialogue();
 
-// 最終行まで進めて選択肢を表示
-while (dialogOpen() && !H.dialogue.showingChoices) {
-  H.dialogue.advance();
-}
-ok("選択肢ボタンが表示されている", H.dialogue.showingChoices === true);
-ok("選択肢が2つ提示されている", H.dialogue.choices && H.dialogue.choices.length === 2);
-
-// 選択肢1（木道）を選択
-H.dialogue.selectChoice(0);
-ok("選択肢1を選ぶと木道ルート（routeChoice: west）のフラグが立つ", S.flags.routeChoice === "west");
+S.player.x = 1300;
+S.player.y = 2050;
+S.player.invT = 60;
+H.press("w", true);
+run(85);
+H.press("w", false);
+ok("ミィ加入前に閉じた北門の中央を通れない", S.player.y > 1945 && !S.flags.miiJoined);
 
 // 7. 湖上砦での包囲ピンチとミィ乱入参戦テスト
 const fortTrig = S.triggers.find(t => t.id === "trig_fort_trap");
@@ -285,6 +375,7 @@ const fortEnemy = S.enemies.find(e => e.id === "s3_e_shield1" && e.alive);
 ok("砦内に交戦中の敵が存在する", !!fortEnemy);
 H.tapEnemy(fortEnemy.x, fortEnemy.y);
 ok("画面タップでミィがターゲットを認識して攻撃状態（attack）になる", S.partner.state === "attack" && S.partner.target === fortEnemy);
+closeDialogue();
 
 // 8. 神殿奥での友達ハナ遭遇・かげマント強襲連れ去りドラマテスト
 const hanaTrig = S.triggers.find(t => t.id === "trig_temple_hana");
@@ -316,6 +407,43 @@ H.step(1 / 60);
 closeDialogue();
 ok("出口に到達してクリアできる", S.exit._done === true);
 ok("3面の次は4面（stage4）へ続く設定になっている", window.STAGES.stage3.next === "stage4");
+
+// 再開後も取得した武器と開いた門を引き継ぐ。
+G.start("stage3", { continue: true });
+ok("続きから再開すると、開いた宝箱とブーメランが残る",
+  S.chests.find(c => c.id === chest.id).opened && S.weapons.includes("boomerang"));
+ok("続きから再開しても水門、砦の北門、神殿の奥扉は閉じ直さない",
+  ["gate_east", "gate_north", "gate_exit"].every(id => S.gates.find(g => g.id === id).open));
+
+// 開いた道は、衝突判定のある通常の移動で先へ進める。
+for (const enemy of S.enemies) enemy.alive = false;
+S.player.x = 1725;
+S.player.y = 2690;
+ok("水門を抜けて東の木道から砦まで歩ける", [
+  [1700, 2490], [1650, 2415], [1635, 2345], [1545, 2370], [1470, 2370], [1410, 2280], [1300, 2180],
+].every(([x, y]) => walkTo(x, y)));
+S.player.x = 700;
+S.player.y = 2650;
+ok("西の板橋は岩を大きくよけずに通り抜けられる", walkTo(830, 2650));
+S.player.x = 1270;
+S.player.y = 1270;
+ok("水上神殿の回廊から本殿と北の出口まで歩ける", [
+  [1235, 1190], [1205, 1110], [1220, 1045], [1300, 980], [1350, 850], [1300, 700], [1300, 242],
+].every(([x, y]) => walkTo(x, y)));
+
+const previousSave = H.load();
+previousSave.flags = { fortTrapTriggered: true };
+previousSave.respawn = { x: 1300, y: 1450 };
+localStorage.setItem("riiko_save_v1", JSON.stringify(previousSave));
+G.start("stage3", { continue: true });
+ok("ミィ加入前に神殿で保存した旧セーブは、砦に戻って加入イベントを見られる",
+  S.respawn.y === 2200 && !S.flags.fortTrapTriggered);
+
+const edited = { ...window.MAPS.stage3, chests: window.MAPS.stage3.chests.filter(c => c.id !== chest.id) };
+MapData.saveEditedMap("stage3", edited);
+G.start("stage3", { continue: false });
+ok("宝箱追加前の編集マップは、従来どおりブーメランを使える",
+  S.isCustomMap && S.weapons.includes("boomerang") && MapData.getEditedMap("stage3"));
 
 // 結果出力
 let err = 0;

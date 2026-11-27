@@ -508,6 +508,7 @@
     weapons: ["sword"], // 所持武器リスト
     currentWeapon: "sword", // 現在装備している武器
     boomerang: null, // 飛行中のブーメラン
+    boomerangCharge: null, // 武器ボタンの長押し
     bossDefeated: false,
     keys: {},
     stick: { x: 0, y: 0 }, // バーチャルジョイスティック入力（-1.0〜+1.0）
@@ -1270,8 +1271,13 @@
     G.checkpoints = (scenario.checkpoints || []).map((c) => ({ ...c, _done: false }));
 
     // とびら：かべ(木/レンガ)を 障害物に くわえる（あいたら 消える）
-    G.gates = (scenario.gates || []).filter(condOk).map((g) => ({ ...g, open: false, _inside: false }));
+    G.gates = (scenario.gates || []).filter(condOk).map((g) => ({
+      ...g,
+      open: !!(g.openIf && G.flags[g.openIf]),
+      _inside: false,
+    }));
     for (const g of G.gates) {
+      if (g.open) continue;
       for (const w of g.wall || []) {
         G.obstacles.push({ ...w, gateId: g.id });
       }
@@ -1283,11 +1289,12 @@
       active: !!G.flags[s.flag],
     }));
 
-    // 武器設定
-    const sid = G.stageId || (scenario && (scenario.id || scenario.name));
+    // 以前の編集マップでは、宝箱がなくても水晶の仕掛けを解けるようにする。
+    const legacyBoomerang = G.stageId === "stage3" && G.isCustomMap &&
+      !(scenario.chests || []).some(c => c.set === "hasBoomerang");
     if (scenario.weapons) {
       G.weapons = [...scenario.weapons];
-    } else if (sid === "stage3" || G.flags.hasBoomerang) {
+    } else if (G.flags.hasBoomerang || legacyBoomerang) {
       G.weapons = ["sword", "boomerang"];
     } else {
       G.weapons = ["sword"];
@@ -1296,6 +1303,7 @@
       G.currentWeapon = G.weapons[0] || "sword";
     }
     G.boomerang = null;
+    G.boomerangCharge = null;
     updateWeaponUI();
 
     // ミィ（仲間2）の復元
@@ -1667,6 +1675,7 @@
     if (!G.weapons || G.weapons.length <= 1) return;
     const idx = G.weapons.indexOf(G.currentWeapon);
     const nextIdx = (idx + 1) % G.weapons.length;
+    G.boomerangCharge = null;
     G.currentWeapon = G.weapons[nextIdx];
     updateWeaponUI();
     Sfx.play("talk");
@@ -1702,143 +1711,141 @@
   // =========================================================
   //  風のブーメラン（トリッキーな遠隔・旋回・スタン武器）
   // =========================================================
-  function throwBoomerang() {
+const BOOMERANG_CHARGE_TIME = 0.85;
+
+  function beginBoomerangCharge(input) {
+    if (!G.running || G.paused || G.cut || G.downT > 0 || G.boomerangCharge) return false;
+    G.boomerangCharge = { input, time: 0 };
+    return true;
+  }
+
+  function endBoomerangCharge(input, release) {
+    const charge = G.boomerangCharge;
+    if (!charge || charge.input !== input) return;
+    G.boomerangCharge = null;
+    if (release) throwBoomerang(charge.time);
+  }
+
+  function throwBoomerang(held = 0) {
     const p = G.player;
-    if (!G.running || G.paused || G.downT > 0) return;
-    if (G.boomerang) return; // 1つだけ飛べる
-    if (p.atkCd > 0) return;
+    if (!G.running || G.paused || G.cut || G.downT > 0 || !G.weapons.includes("boomerang")) return;
+    if (G.boomerang || G.boomerangCharge || p.atkCd > 0) return;
 
     p.atkCd = 0.32;
     p.atkT = 0.20;
 
-    const dirX = p.dirX || 0;
-    const dirY = p.dirY || 1;
-    // 直交右ベクトル（旋回用）
-    const sideX = -dirY;
-    const sideY = dirX;
+    const dirX = p.dirX ?? 0;
+    const dirY = p.dirY ?? 1;
+    const charge = clamp(held / BOOMERANG_CHARGE_TIME, 0, 1);
 
     G.boomerang = {
       x: p.x,
       y: p.y,
       startX: p.x,
       startY: p.y,
-      dirX: dirX,
-      dirY: dirY,
-      sideX: sideX,
-      sideY: sideY,
-      speed: 400,
-      maxDist: 240,
-      curve: 0,
+      dirX,
+      dirY,
+      sideX: -dirY,
+      sideY: dirX,
+      radius: 64 + 132 * charge,
+      duration: 0.82 + 0.98 * charge,
+      progress: 0,
       returning: false,
       angle: 0,
-      spinSpeed: 28,
       r: 16,
-      life: 2.6,
-      hitIds: {},
+      hitIds: new Set(),
     };
     Sfx.play("boomerang");
   }
 
   function updateBoomerang(dt) {
+    if (G.paused) return;
+    if (G.boomerangCharge) {
+      G.boomerangCharge.time = Math.min(BOOMERANG_CHARGE_TIME, G.boomerangCharge.time + dt);
+    }
     const b = G.boomerang;
     if (!b) return;
 
-    b.angle += b.spinSpeed * dt;
-    b.life -= dt;
-    if (b.life <= 0) {
-      G.boomerang = null;
-      return;
-    }
-
     const p = G.player;
-    if (!b.returning) {
-      // 往路：前方に進みつつ右へ弧を描いてカーブ
-      b.curve += dt * 3.2;
-      const fSpd = b.speed * Math.max(0.2, 1 - b.curve * 0.8);
-      const sSpd = b.speed * 0.75 * Math.sin(Math.min(1, b.curve) * Math.PI);
-      b.x += (b.dirX * fSpd + b.sideX * sSpd) * dt;
-      b.y += (b.dirY * fSpd + b.sideY * sSpd) * dt;
-
-      const distTraveled = Math.hypot(b.x - b.startX, b.y - b.startY);
-
-      // 壁・障害物判定（手元の誤爆防止のため発射直後は除外）
-      let hitObs = false;
-      if (distTraveled > 28) {
-        for (const obs of G.obstacles) {
-          if (obs.r === 0) continue;
-          if (Math.hypot(b.x - obs.x, b.y - obs.y) < b.r + obs.r) {
-            hitObs = true;
-            break;
-          }
-        }
-      }
-      if (distTraveled >= b.maxDist || hitObs || b.curve >= 1.0) {
-        b.returning = true;
-        Sfx.play("bounce");
-      }
-    } else {
-      // 復路：プレイヤーへホーミング
+    const prevX = b.x;
+    const prevY = b.y;
+    b.angle += 28 * dt;
+    if (b.returning) {
+      // 何かに当たったあとは弧を切り上げ、動いているリイコを追いかける。
       const dx = p.x - b.x;
       const dy = p.y - b.y;
-      const d = Math.hypot(dx, dy);
-      if (d < 26) {
+      const distance = Math.hypot(dx, dy);
+      const step = 560 * dt;
+      if (distance <= step + 8) {
+        b.x = p.x;
+        b.y = p.y;
         G.boomerang = null;
         Sfx.play("catch");
         return;
       }
-      const spd = b.speed * 1.15;
-      b.x += (dx / d) * spd * dt;
-      b.y += (dy / d) * spd * dt;
-    }
+      b.x += dx / distance * step;
+      b.y += dy / distance * step;
+    } else {
+      b.progress = Math.min(1, b.progress + dt / b.duration);
+      const turn = b.progress * Math.PI * 2;
+      const side = b.radius * Math.sin(turn);
+      const forward = b.radius * (1 - Math.cos(turn));
+      // 前半は投げた場所を基準にし、後半はリイコの現在地へなめらかに寄せる。
+      const t = Math.max(0, 2 * b.progress - 1);
+      const follow = t * t * (3 - 2 * t);
+      b.x = b.startX + b.sideX * side + b.dirX * forward + (p.x - b.startX) * follow;
+      b.y = b.startY + b.sideY * side + b.dirY * forward + (p.y - b.startY) * follow;
 
-    // 敵との判定
-    for (const e of G.enemies) {
-      if (!e.alive) continue;
-      if (b.hitIds[e.id]) continue;
-      const ed = Math.hypot(b.x - e.x, b.y - e.y);
-      if (ed < b.r + ENEMY_R) {
-        b.hitIds[e.id] = true;
-        let dmg = Math.max(2, Math.round(p.attack * 0.65));
-        let praise = "スタン！🌀";
+      if (b.progress === 1) {
+        G.boomerang = null;
+        Sfx.play("catch");
+        return;
+      }
 
-        // 盾持ち敵のガード判定
-        if (e.behavior === "shield") {
-          const eFaceX = p.x - e.x;
-          const eFaceY = p.y - e.y;
-          const eDist = Math.hypot(eFaceX, eFaceY) || 1;
-          const bMoveX = b.returning ? (p.x - b.x) : (b.dirX + b.sideX * 0.5);
-          const bMoveY = b.returning ? (p.y - b.y) : (b.dirY + b.sideY * 0.5);
-          const bLen = Math.hypot(bMoveX, bMoveY) || 1;
-          // 敵の向いている正面とブーメラン進行方向の向き
-          const dot = (eFaceX / eDist) * (bMoveX / bLen) + (eFaceY / eDist) * (bMoveY / bLen);
-          if (dot < -0.2 && e.chargeState !== "dizzy") {
-            // 正面から当たるとガードされる
-            addFloater(e.x, e.y - 38, "ガード！🛡️", "#a0c0ff");
-            Sfx.play("shield");
-            b.returning = true;
-            continue;
-          } else {
-            // 背後や横から当たるとガード崩し大ダメージ＋スタン！
-            dmg = Math.round(p.attack * 1.2);
-            praise = "ガードくずし！💥";
-          }
-        }
-
-        // スタン状態にする
-        e.chargeState = "dizzy";
-        e.chargeT = 3.2; // 3.2秒スタン
-        hitEnemy(e, dmg, b.dirX, b.dirY, praise);
+      if (b.progress > 0.06 && G.obstacles.some(o => o.r > 0 &&
+        Math.hypot(b.x - o.x, b.y - o.y) < b.r + o.r)) {
+        b.x = prevX;
+        b.y = prevY;
         b.returning = true;
+        Sfx.play("bounce");
+        return;
       }
     }
 
-    // クリスタルスイッチとの判定（遠隔で当てやすいよう判定を広めに）
-    for (const s of (G.crystalSwitches || [])) {
-      if (s.active) continue;
-      const sd = Math.hypot(b.x - s.x, b.y - s.y);
-      if (sd < b.r + (s.r || 26) + 18) {
+    const moveX = b.x - prevX;
+    const moveY = b.y - prevY;
+    // てきとの判定には、今の弧の進行方向を使う。
+    for (const e of G.enemies) {
+      if (!e.alive || b.hitIds.has(e.id)) continue;
+      if (Math.hypot(b.x - e.x, b.y - e.y) >= b.r + ENEMY_R) continue;
+      b.hitIds.add(e.id);
+      let dmg = Math.max(2, Math.round(p.attack * 0.65));
+      let praise = "スタン！🌀";
+
+      if (e.behavior === "shield") {
+        const dot = (e.dirX * moveX + e.dirY * moveY) / (Math.hypot(moveX, moveY) || 1);
+        if (dot < -0.2 && e.chargeState !== "dizzy") {
+          addFloater(e.x, e.y - 38, "ガード！🛡️", "#a0c0ff");
+          Sfx.play("shield");
+          b.returning = true;
+          continue;
+        }
+        dmg = Math.round(p.attack * 1.2);
+        praise = "ガードくずし！💥";
+      }
+
+      e.chargeState = "dizzy";
+      e.chargeT = 3.2;
+      const length = Math.hypot(moveX, moveY) || 1;
+      hitEnemy(e, dmg, moveX / length, moveY / length, praise);
+      b.returning = true;
+    }
+
+    for (const s of G.crystalSwitches) {
+      if (!s.active && Math.hypot(b.x - s.x, b.y - s.y) < b.r + (s.r || 26) + 18) {
         activateCrystalSwitch(s);
         b.returning = true;
+        break;
       }
     }
   }
@@ -1996,6 +2003,8 @@
   }
 
   function playerDown() {
+    G.boomerang = null;
+    G.boomerangCharge = null;
     G.downT = 1.6; // これが 0 に なると 再かいし
     addFloater(G.player.x, G.player.y - 46, "たおれた…", "#ff8f8f");
     Sfx.play("down");
@@ -2340,8 +2349,20 @@
       if (id === "stage2" && G.flags.riverFlowing && moveToDryRiverCheckpoint()) {
         G.respawn = { x: G.player.x, y: G.player.y };
       }
+      // 旧版では北門をすり抜けて、ミィに会う前に神殿で保存できた。
+      if (id === "stage3" && !G.isCustomMap && !G.flags.miiJoined && !G.flags.templeCleared) {
+        const north = G.gates.find(g => g.id === "gate_north");
+        const fort = G.checkpoints.find(c => c.id === "cp_fort");
+        if (north && fort && G.player.y < north.y) {
+          G.respawn = { x: fort.x, y: fort.y };
+          G.player.x = fort.x;
+          G.player.y = fort.y;
+          delete G.flags.fortTrapTriggered;
+        }
+      }
       // ★復帰地点が障害物にめり込んでいる場合は、安全な初期位置へ戻す（フェイルセーフ）
-      if (!isSafePosition(G.player.x, G.player.y, PLAYER_R)) {
+      if (!isSafePosition(G.player.x, G.player.y, PLAYER_R) ||
+          (id === "stage3" && !isTerrainPassable(G.player, G.player.x, G.player.y))) {
         const safe = findSafeSpawn(sc);
         G.player.x = safe.x;
         G.player.y = safe.y;
@@ -2391,6 +2412,11 @@
         G.opened[c.id] = true;
         madeProgress();
         applySet(c);
+        if (c.set === "hasBoomerang" && !G.weapons.includes("boomerang")) {
+          G.weapons.push("boomerang");
+          G.currentWeapon = "boomerang";
+          updateWeaponUI();
+        }
         if (c.key) G.items[c.key] = (G.items[c.key] || 0) + 1;
         if (Array.isArray(c.keys)) {
           for (const k of c.keys) {
@@ -2400,7 +2426,7 @@
         addFloater(c.x, c.y - 40, "たからばこ！", "#ffd76b");
         Sfx.play("chest");
         saveGame();
-        Dialogue.open("たからばこ", [c.message]);
+        Dialogue.open("たからばこ", [c.message, ...(c.lines || [])]);
         return;
       }
     }
@@ -2465,7 +2491,7 @@
         // ★つぶやき（小さな もじ）… 止めない ので テンポが 落ちない
         if (t.mutter) addFloater(p.x, p.y - 46, t.mutter, "#dff");
         if (t.cutscene) startCutscene(t.cutscene);
-        else if (typeof t.action === "function") t.action(G, Sfx, Dialogue);
+        else if (typeof t.action === "function") t.action(G, Sfx, Dialogue, saveGame);
         else if (t.lines) Dialogue.open(t.name || "", t.lines);
         return;
       }
@@ -3691,6 +3717,7 @@
 
     // とびら
     for (const g of G.gates) {
+      if (g.open && g.hideWhenOpen) continue;
       if (!onScreen(g.x, g.y, 60)) continue;
       renderables.push({
         baseY: g.y + 18,
@@ -3968,6 +3995,15 @@
 
   // 画面内のブーメラン描画
   function drawBoomerang(ox, oy) {
+    if (G.boomerangCharge) {
+      const x = G.player.x + ox - 23;
+      const y = G.player.y + oy - 56;
+      const fill = G.boomerangCharge.time / BOOMERANG_CHARGE_TIME;
+      ctx.fillStyle = "rgba(12, 35, 45, 0.9)";
+      ctx.fillRect(x, y, 46, 8);
+      ctx.fillStyle = "#a0edff";
+      ctx.fillRect(x + 2, y + 2, 42 * fill, 4);
+    }
     const b = G.boomerang;
     if (!b) return;
     const sx = b.x + ox;
@@ -4523,6 +4559,7 @@
     choices: null,
     showingChoices: false,
     open(name, lines, onClose, choices) {
+      G.boomerangCharge = null;
       this.lines = Array.isArray(lines) ? lines : [lines];
       this.idx = 0;
       this.onClose = onClose || null;
@@ -4631,7 +4668,7 @@
       // 会話中の「つぎへ」
       if (G.paused && (isAction || e.key === "Enter")) {
         e.preventDefault();
-        if (!G.keys["_sword"]) Dialogue.advance();
+        if (!e.repeat && !G.keys["_sword"]) Dialogue.advance();
         G.keys["_sword"] = true;
         return;
       }
@@ -4639,25 +4676,38 @@
       // 武器切り替え（Kキー / Qキー）
       if (!G.paused && (e.key === "k" || e.key === "K" || e.key === "q" || e.key === "Q")) {
         e.preventDefault();
-        swapWeapon();
+        if (!e.repeat) swapWeapon();
         return;
       }
 
       // 武器使用（けん / ブーメラン）：J または スペース
       if (isAction) {
         e.preventDefault();
-        if (!G.keys["_sword"]) useWeapon(); // おしっぱなしでは 連打しない
+        if (!e.repeat && !G.keys["_sword"]) {
+          if (e.key === " " && G.currentWeapon === "boomerang") beginBoomerangCharge("space");
+          else useWeapon();
+        }
         G.keys["_sword"] = true;
         return;
       }
       G.keys[e.key] = true;
     });
     window.addEventListener("keyup", (e) => {
+      if (e.key === " ") {
+        e.preventDefault();
+        endBoomerangCharge("space", true);
+      }
       if (e.key === "j" || e.key === "J" || e.key === " " || e.key === "Enter") {
         G.keys["_sword"] = false;
         return;
       }
       G.keys[e.key] = false;
+    });
+
+    window.addEventListener("blur", () => {
+      G.keys["_sword"] = false;
+      G.boomerangCharge = null;
+      document.getElementById("btn-sword")?.classList.remove("pressed");
     });
 
     // ヒントボタン（ピカが 仲間に なったら 出る）
@@ -4706,12 +4756,25 @@
       sb.addEventListener("pointerdown", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
+        if (G.currentWeapon === "boomerang") {
+          if (!beginBoomerangCharge(ev.pointerId)) return;
+          sb.setPointerCapture?.(ev.pointerId);
+        } else {
+          useWeapon();
+        }
         sb.classList.add("pressed");
-        useWeapon();
       });
       const off = () => sb.classList.remove("pressed");
-      sb.addEventListener("pointerup", off);
-      sb.addEventListener("pointercancel", off);
+      sb.addEventListener("pointerup", (ev) => {
+        endBoomerangCharge(ev.pointerId, true);
+        off();
+      });
+      const cancel = (ev) => {
+        endBoomerangCharge(ev.pointerId, false);
+        off();
+      };
+      sb.addEventListener("pointercancel", cancel);
+      sb.addEventListener("lostpointercapture", cancel);
       sb.addEventListener("pointerleave", off);
     }
   }

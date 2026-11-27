@@ -3,7 +3,7 @@
  *  3面「静寂の湖」の おはなし（シナリオスクリプト）
  * =========================================================
  *  ・新武器「風のブーメラン」による遠隔攻撃・スタン・スイッチ作動
- *  ・湖の入り口での選択肢分岐（木道ルート vs 浅瀬・小島ルート）
+ *  ・湖畔の宝箱と、西の板橋・東の浅瀬
  *  ・湖上砦での包囲戦と、相棒猫ミィの颯爽とした乱入参戦カットシーン
  *  ・タップ戦闘（画面タップによるミィへの指示）の正式解禁
  *  ・盾持ち敵（シールドタートル）に対するミィとの連携・ブーメラン攻略
@@ -47,8 +47,6 @@
       walk: PLAYER_WALK,
     },
 
-    weapons: ["sword", "boomerang"],
-
     // 仲間1：妖精ベル（2面から継続して同行）
     fairy: {
       sprite: "🧚",
@@ -58,10 +56,7 @@
       lines: {
         idle: [
           "湖の水、とっても澄んでて綺麗ね…でも油断しちゃダメよ！",
-          "遠くのスイッチには風のブーメランを投げてみるのよ！",
-          "ミィってば、たまにサボって毛づくろいしてるじゃない！",
           "神殿の奥からハナちゃんの気配がするわ…急ぎましょ！",
-          "リイコ、ブーメランの調子はどう？ ちゃんと手元に戻るわね！",
           "湖の風、アタシの羽にはちょっと湿りすぎかしら？",
         ],
         enemy: [
@@ -86,13 +81,20 @@
 
     hints: [
       {
-        text: "道が二手に分かれているわ。西の木道か、東の浅瀬か…どっちかを進んでみましょ！",
+        ifNot: "hasBoomerang",
+        lines: ["右の砂浜に、何か あるみたい！", "右の宝箱に 近づいてみて！"],
+        point: { x: 1515, y: 3535 },
       },
       {
-        text: "遠くて届かない水晶スイッチには、風のブーメランを投げてみて！",
+        ifNot: "sw_east_active",
+        lines: [
+          "東の水門は、湖の小島にある 青い水晶で 開くよ。",
+          "岩場から 右上の水晶のほうを向いて、ブーメランを ためて投げてみて！",
+        ],
+        point: { x: 2150, y: 2735 },
       },
       {
-        text: "中央の砦を抜けて、湖の北にある水上神殿を目指すのよ！",
+        lines: ["湖の北へ 進んで、水上神殿を さがそう！"],
       },
     ],
 
@@ -120,43 +122,8 @@
 
     // トリガーイベント
     triggers: [
-      // 1) 冒頭：ベルとの会話とルート選択肢
-      scriptedTrigger("trig_s3_intro", function (G, Sfx, Dialogue) {
-          if (G.flags.s3IntroDone) return;
-          G.flags.s3IntroDone = true;
-
-          const lines = [
-            "ここが「静寂の湖」ね…！",
-            "見て、リイコ！ 湖の中央に大きな神殿が見えるわ！",
-            "ハナちゃんはきっとあそこに捕まっているはずよ！",
-            "でも道が二手に分かれてるわね…どうやって渡る？",
-          ];
-
-          const choices = [
-            {
-              text: "西の崩れかけの木道を行く（魔物が多いが近道！）",
-              onSelect: () => {
-                G.flags.routeChoice = "west";
-                Dialogue.open("ベル", [
-                  "木道ね！ 敵が待ち構えてそうだけど、一気に駆け抜けましょ！",
-                  "新しく手に入れた『風のブーメラン🪃』で遠くからスタンさせると有利よ！",
-                ]);
-              },
-            },
-            {
-              text: "東の浅瀬と小島を行く（安全だが仕掛けを解く知恵が必要）",
-              onSelect: () => {
-                G.flags.routeChoice = "east";
-                Dialogue.open("ベル", [
-                  "浅瀬を回るのね！ 水門が閉まっているみたいだから、",
-                  "孤島にある水晶スイッチを『風のブーメラン🪃』で狙って起動しましょ！",
-                ]);
-              },
-            },
-          ];
-
-          Dialogue.open("ベル", lines, null, choices);
-      }),
+      // 1) 湖に着いたときの会話
+      MAP.triggers.find((t) => t.id === "trig_s3_intro"),
 
       // 2) 湖上砦での包囲ピンチと、相棒猫ミィの乱入参戦！
       scriptedTrigger("trig_fort_trap", function (G, Sfx, Dialogue) {
@@ -242,8 +209,8 @@
       }),
 
       // 3) 神殿最奥：ハナ遭遇・かげマント強襲連れ去りドラマ演出
-      scriptedTrigger("trig_temple_hana", function (G, Sfx, Dialogue) {
-          if (G.flags.hanaSeen) return;
+      scriptedTrigger("trig_temple_hana", function (G, Sfx, Dialogue, saveGame) {
+          if (G.flags.templeCleared) return;
           G.flags.hanaSeen = true;
 
           Dialogue.open("ハナ", [
@@ -314,6 +281,7 @@
                             }
                           }
                           G.flags.templeCleared = true;
+                          saveGame();
                           Sfx.play("solved");
                         });
                       });
