@@ -1126,6 +1126,16 @@
     });
   }
 
+  function buildNpc(n) {
+    const landing = G.flags.riverFlowing && n.riverDriftTo;
+    const npc = { ...n, ...landing, _inside: false };
+    const walkKey = n.walkKey || n.walk;
+    const walkPaths =
+      (window.WALKS && walkKey && window.WALKS[walkKey]) || (window.WALKS && window.WALKS[n.id]);
+    if (walkPaths) initWalker(npc, { walk: walkPaths, size: n.size || 76 }, 76);
+    return npc;
+  }
+
   // ---- しょきか ----
   function setup(scenario) {
     invalidateAreaChunks();
@@ -1247,16 +1257,7 @@
     G.chests = (scenario.chests || [])
       .filter(condOk)
       .map((c) => ({ ...c, opened: !!G.opened[c.id] }));
-    G.npcs = (scenario.npcs || []).map((n) => {
-      const npc = { ...n, _inside: false };
-      const walkKey = n.walkKey || n.walk;
-      const walkPaths =
-        (window.WALKS && walkKey && window.WALKS[walkKey]) || (window.WALKS && window.WALKS[n.id]);
-      if (walkPaths) {
-        initWalker(npc, { walk: walkPaths, size: n.size || 76 }, 76);
-      }
-      return npc;
-    });
+    G.npcs = (scenario.npcs || []).map(buildNpc);
     G.actors = [];
     // ★仲間1 ピカ：加入フラグが 立って いる ときだけ 出す
     G.fairy =
@@ -1331,6 +1332,7 @@
     G.bullets = [];
     G.floaters = [];
     G.riverCutscene = null;
+    G.riverAfterRespawn = null;
     G.move.active = false;
     G.paused = false;
     const dlg = document.getElementById("dialogue");
@@ -2072,6 +2074,11 @@
       G.partner.state = "follow";
       G.partner.target = null;
     }
+    if (G.riverAfterRespawn) {
+      const { x, y } = G.riverAfterRespawn;
+      G.riverAfterRespawn = null;
+      startRiverCutscene(x, y);
+    }
   }
 
   // ---- こうしん（毎フレーム） ----
@@ -2785,7 +2792,7 @@
       if (moved < 0.25 * (e.wanderSpeed || e.speed || 35) * dt) {
         e.wanderT -= dt * 2.5;
       }
-    } else if (e.behavior === "shooter") {
+    } else if (e.behavior === "shooter" && !e.damGuard) {
       const hx = e.home ? e.home.x : e.x;
       const hy = e.home ? e.home.y : e.y;
       const tx = hx + Math.sin((e.phase || 0) * 0.3) * 20;
@@ -2899,7 +2906,11 @@
   }
 
   function updateShooter(e, dt, p) {
-    if (e.barrageCd == null) e.barrageCd = 3.5; // 初回の大技までの時間
+    if (e.damGuard && (!G.boulders.some((b) => b.pushed) || G.boulders.some((b) => b.countdown != null))) {
+      e.chargingBarrage = false;
+      return;
+    }
+    if (e.barrageCd == null) e.barrageCd = e.barrageDelay ?? 3.5; // 初回の大技までの時間
     e.shootCd -= dt;
     e.barrageCd -= dt;
 
@@ -2916,9 +2927,9 @@
       if (e.chargeT <= 0) {
         // 溜め完了！よけられないくらいたくさんの石を一斉発射！
         e.chargingBarrage = false;
-        e.barrageCd = 7.0 + Math.random() * 2.0;
+        e.barrageCd = e.damGuard ? 5.4 : 7.0 + Math.random() * 2.0;
         e.shootCd = 2.2;
-        addFloater(e.x, e.y - 35, "ウキーーーッ！！💥", "#ff2200", 1.0);
+        addFloater(e.x, e.y - 35, e.damGuard ? "それっ！" : "ウキーーーッ！！💥", "#ff2200", 1.0);
         Sfx.play("dash");
 
         const dx = p.x - e.x,
@@ -2948,11 +2959,11 @@
       return;
     }
 
-    // 投石敵（🐒）が射程内にリイコを捉え、クールダウン完了で溜め開始！
+    // 投石敵が射程内にリイコを捉え、クールダウン完了で溜め開始！
     const isStoneThrower = e.bulletSprite === "🪨" || (e.id && e.id.includes("thrower"));
     if (isStoneThrower && d < range && e.barrageCd <= 0) {
       e.chargingBarrage = true;
-      e.chargeT = 4.0; // 4秒の溜め動作（プレイヤーが爆弾岩に隠れる十分な猶予）
+      e.chargeT = e.damGuard ? 1.8 : 4.0;
       addFloater(e.x, e.y - 35, "⚠️ 力をためている…！", "#ffaa00", 2.0);
       Sfx.play("hurt");
 
@@ -2960,13 +2971,14 @@
       if (G.fairy) {
         G.fairy.say = "爆弾岩の陰に隠れて！";
         G.fairy.sayT = 4.2;
+        G.fairy.talkCd = Math.max(G.fairy.talkCd, G.fairy.sayT);
       }
       addFloater(p.x, p.y - 45, "ベル「爆弾岩の陰に隠れて！」", "#5affaa", 3.0);
       return;
     }
 
     // 通常の投石攻撃
-    if (d < range && e.shootCd <= 0) {
+    if (!e.damGuard && d < range && e.shootCd <= 0) {
       e.shootCd = e.shootInterval || 1.8;
       const dx = p.x - e.x,
         dy = p.y - e.y;
@@ -3022,6 +3034,16 @@
       b.y += b.vy * dt;
       b.life -= dt;
 
+      // 岩の陰にいるときは、リイコに当たる前に岩で受け止める。
+      const cover = G.boulders.find((rock) =>
+        rock.active && dist(b.x, b.y, rock.x, rock.y) < (rock.r || 28) + (b.r || 7));
+      if (cover) {
+        b.life = 0;
+        Sfx.play("hit");
+        addFloater(b.x, b.y - 8, "💥", "#ffcc00", 0.25);
+        continue;
+      }
+
       // あいぼうに当たる
       if (pt && pt.state !== "rest" && dist(b.x, b.y, pt.x, pt.y) < CAT_R + 8) {
         pt.hp -= b.dmg;
@@ -3036,20 +3058,6 @@
         damagePlayer(b.dmg || 1);
         continue;
       }
-      // 爆弾岩（盾になって弾を防ぐ）
-      let boulderHit = false;
-      for (const bld of G.boulders || []) {
-        if (!bld.active) continue;
-        if (dist(b.x, b.y, bld.x, bld.y) < (bld.r || 28) + (b.r || 7)) {
-          b.life = 0;
-          boulderHit = true;
-          Sfx.play("hit");
-          addFloater(bld.x + (Math.random() - 0.5) * 16, bld.y - 12, "💥", "#ffcc00", 0.25);
-          break;
-        }
-      }
-      if (boulderHit) continue;
-
       // 障害物に当たったら 消える
       for (const o of G.obstacles) {
         if (dist(b.x, b.y, o.x, o.y) < o.r) {
@@ -3120,14 +3128,17 @@
         const isMoving = p.moving || G.keys["ArrowUp"] || G.keys["ArrowDown"] || G.keys["ArrowLeft"] || G.keys["ArrowRight"] ||
           (G.stick && (Math.abs(G.stick.x) > 0.1 || Math.abs(G.stick.y) > 0.1));
 
-        if (pushAlignment > 0.2 && isMoving && b.countdown == null) {
+        const pushing = pushAlignment > 0.45 && isMoving && b.countdown == null;
+        if (pushing) {
           const pushSpeed = p.speed * 0.65;
           const pushStep = pushSpeed * dt;
-          const nextBx = b.x + nx * pushStep;
-          const nextBy = b.y + ny * pushStep;
+          // 接触位置が少しずれても、岩は押した入力の向きに進む。
+          const nextBx = b.x + p.dirX * pushStep;
+          const nextBy = b.y + p.dirY * pushStep;
 
           // 岩が他の障害物（壁や木）とぶつかるかチェック
-          let blocked = false;
+          let blocked = G.boulders.some((other) => other !== b && other.active &&
+            dist(nextBx, nextBy, other.x, other.y) < br + (other.r || 28));
           for (const o of G.obstacles) {
             if (o.dam) continue; // せき止め石には接近して接触させる
             const ox = o.x;
@@ -3142,10 +3153,12 @@
           if (nextBx < br + 20 || nextBx > G.world.width - br - 20 || nextBy < br + 20 || nextBy > G.world.height - br - 20) {
             blocked = true;
           }
+          if (typeof MapData !== "undefined" && !MapData.isPassable(G.world, nextBx, nextBy)) blocked = true;
 
           if (!blocked) {
             b.x = nextBx;
             b.y = nextBy;
+            b.pushed = true;
             if (boulderSoundCd <= 0) {
               boulderSoundCd = 0.28;
               Sfx.play("step");
@@ -3156,8 +3169,13 @@
 
         // プレイヤー自身のめり込み防止押し戻し
         const overlap = minDist - d;
-        p.x -= nx * overlap;
-        p.y -= ny * overlap;
+        if (pushing) {
+          p.x -= p.dirX * overlap / pushAlignment;
+          p.y -= p.dirY * overlap / pushAlignment;
+        } else {
+          p.x -= nx * overlap;
+          p.y -= ny * overlap;
+        }
       }
 
       // せき止め巨石（ダム）に到達したかチェック
@@ -3181,6 +3199,7 @@
       if (G.fairy) {
         G.fairy.say = "爆発させるから遠くに逃げて！";
         G.fairy.sayT = 3.5;
+        G.fairy.talkCd = Math.max(G.fairy.talkCd, bld.countdown);
       }
       addFloater(bld.x, bld.y - 50, "ベル「爆発させるから遠くに逃げて！」💥", "#ff3333", 3.0);
       Sfx.play("hurt");
@@ -3218,8 +3237,17 @@
 
     // せき止め巨石を障害物から全撤去
     G.obstacles = G.obstacles.filter((o) => !o.dam);
-    // 爆弾岩も消滅
-    G.boulders = G.boulders.filter((b) => b !== bld);
+    G.boulders = [];
+    G.bullets = [];
+    for (const e of G.enemies) {
+      if (!e.alive || !e.damGuard) continue;
+      const dx = e.x - bld.x, dy = e.y - bld.y;
+      const d = Math.hypot(dx, dy) || 1;
+      defeatEnemy(e);
+      G.floaters.push({
+        x: e.x, y: e.y, enemy: e, vx: dx / d * 270, vy: dy / d * 195, life: 0.75, maxLife: 0.75,
+      });
+    }
 
     // 川の復活！
     G.flags["riverFlowing"] = true;
@@ -3229,8 +3257,10 @@
     madeProgress();
     saveGame();
 
-    // 主人公がやられていなければ、③ 水流カメラ追跡＆ペンギン流されカットシーンへ突入！
-    if (G.downT <= 0) {
+    // 爆風でたおれたときも、復帰してからペンタの場面を見せる。
+    if (G.downT > 0) {
+      G.riverAfterRespawn = { x: bld.x, y: bld.y };
+    } else {
       const world = G.world;
       setTimeout(() => {
         if (G.running && G.world === world) startRiverCutscene(bld.x, bld.y);
@@ -3265,7 +3295,7 @@
       penguinOrigY: penguinY,
       penguinOrigX: penguinX,
       penguinAngle: 0,
-      phase: "flow", // "flow" | "penguin" | "return"
+      phase: "flow", // "flow" | "penguin" | "thanks" | "return"
     };
 
     addFloater(waypoints[0].x, waypoints[0].y - 40, "ザーーーッ！！🌊🌊🌊", "#4da6ff", 2.5);
@@ -3278,10 +3308,10 @@
     rc.t += dt;
 
     // 水しぶき・水泡パーティクルの生成
-    if (Math.random() < 0.85) {
+    if ((rc.phase === "flow" || rc.phase === "penguin") && Math.random() < 0.85) {
       rc.splashes.push({
-        x: rc.camX + (Math.random() - 0.5) * 120,
-        y: rc.camY + (Math.random() - 0.5) * 60,
+        x: rc.camTarget.x + (Math.random() - 0.5) * 120,
+        y: rc.camTarget.y + (Math.random() - 0.5) * 60,
         vx: (Math.random() - 0.5) * 60,
         vy: 40 + Math.random() * 80,
         r: 6 + Math.random() * 12,
@@ -3335,24 +3365,35 @@
 
     if (rc.phase === "penguin") {
       if (rc.penguin) {
-        rc.penguinAngle += dt * 9.0;
-        rc.penguin.y += 85 * dt;
-        rc.penguin.x += Math.sin(rc.t * 6) * 35 * dt;
+        const { penguinOrigX: x, penguinOrigY: y } = rc;
+        const landing = rc.penguin.riverDriftTo || { x, y: y + 185 };
+        const t = Math.min(1, rc.t / 2.2);
+        rc.penguinAngle = rc.t * 9;
+        rc.penguin.x = x + (landing.x - x) * Math.min(1, t * 1.7) + Math.sin(t * 12) * 10 * (1 - t);
+        rc.penguin.y = y + (landing.y - y) * t;
         rc.camTarget.x = rc.penguin.x;
         rc.camTarget.y = rc.penguin.y;
       }
       if (rc.t > 2.2) {
-        rc.phase = "return";
+        rc.phase = "thanks";
         rc.t = 0;
         if (rc.penguin) {
           rc.penguinAngle = 0;
-          addFloater(rc.penguin.x, rc.penguin.y - 45, "ペンギン「ぷはぁっ！…冷たい水だーーっ！！🌊✨」", "#ffe36b", 2.5);
+          addFloater(rc.penguin.x, rc.penguin.y - 45, "リコ、ありがとう！", "#ffe36b", 2.4);
           Sfx.play("step");
         }
         if (G.fairy) {
           G.fairy.say = "やったわ！ 川に水が戻ったわね！";
           G.fairy.sayT = 3.0;
         }
+      }
+      return;
+    }
+
+    if (rc.phase === "thanks") {
+      if (rc.t >= 2.1) {
+        rc.phase = "return";
+        rc.t = 0;
       }
       return;
     }
@@ -3371,7 +3412,7 @@
         Dialogue.open("ベル", [
           "やったわ！ 見なさいよ、この 威力！",
           "これで 川に 水が 戻ったわね！",
-          "湖の 水が へって、西がわに 道が 見えるわ。広場から 鳥居へ 行けそうよ！"
+          "湖の 水が へって、西がわに 道が 見えるわ。広場から 石の 門へ 行けそうよ！"
         ]);
       }
     }
@@ -3424,7 +3465,7 @@
 
   function updateFloaters(dt) {
     for (const f of G.floaters) {
-      f.y -= 18 * dt; // 文字が読めるようゆっくり浮かび上がる
+      if (!f.enemy) f.y -= 18 * dt; // 文字が読めるようゆっくり浮かび上がる
       f.life -= dt;
     }
     G.floaters = G.floaters.filter((f) => f.life > 0);
@@ -3885,6 +3926,16 @@
       const fadeIn = clamp((maxL - f.life) / 0.15, 0, 1);
       const fadeOut = clamp(f.life / 0.5, 0, 1);
       ctx.globalAlpha = Math.min(fadeIn, fadeOut);
+      if (f.enemy) {
+        const age = maxL - f.life;
+        ctx.save();
+        ctx.translate(f.x + ox + f.vx * age, f.y + oy + f.vy * age - 420 * age * (maxL - age));
+        ctx.rotate(Math.sign(f.vx) * age * 9);
+        if (!drawWalker(f.enemy, 0, 0, 0, { noShadow: true })) drawSprite(f.enemy.sprite, 0, 0, f.enemy.size);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        continue;
+      }
       ctx.fillStyle = f.color;
       ctx.strokeStyle = "rgba(0,0,0,0.55)";
       ctx.lineWidth = 3;
@@ -4860,16 +4911,7 @@
     G.exit = currentStage.exit ? { ...currentStage.exit, _done: false } : null;
 
     // NPCの更新（位置とセリフを即時反映）
-    G.npcs = (currentStage.npcs || []).map((n) => {
-      const npc = { ...n, _inside: false };
-      const walkKey = n.walkKey || n.walk;
-      const walkPaths =
-        (window.WALKS && walkKey && window.WALKS[walkKey]) || (window.WALKS && window.WALKS[n.id]);
-      if (walkPaths) {
-        initWalker(npc, { walk: walkPaths, size: n.size || 76 }, 76);
-      }
-      return npc;
-    });
+    G.npcs = (currentStage.npcs || []).map(buildNpc);
 
     // 敵の更新（すでに倒した敵はそのまま、生存中の敵の位置を更新）
     G.enemies = (currentStage.enemies || []).filter(condOk).map((e) => {

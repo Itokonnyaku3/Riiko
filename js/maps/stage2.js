@@ -32,7 +32,7 @@ window.MAPS["stage2"] = /*MAPDATA*/{
   { "shape": "circle", "x": 680, "y": 1550, "r": 180, "kind": "dirt" },
   { "shape": "rect", "x": 680, "y": 1320, "w": 350, "h": 180, "kind": "dirt" },
 
-  // 投石敵（いしなげザル）の高台
+  // 左岸の岩場
   { "shape": "circle", "x": 500, "y": 1850, "r": 130, "kind": "stone" },
   { "shape": "circle", "x": 850, "y": 1800, "r": 130, "kind": "stone" },
 
@@ -61,8 +61,13 @@ window.MAPS["stage2"] = /*MAPDATA*/{
 
   // 9) 北のバクダン岩エリア（手書き図の広場北側「バクダン岩」）
   { "shape": "circle", "x": 1050, "y": 920, "r": 160, "kind": "dirt" },
+  { "shape": "circle", "x": 875, "y": 915, "r": 98, "kind": "dirt" },
 
   // 10) 南東のせき止め石（ダム）への運搬ルート（手書き図の赤い矢印）
+  { "shape": "path", "width": 170, "kind": "dirt", "points": [
+    { "x": 1045, "y": 940 }, { "x": 1045, "y": 1100 },
+    { "x": 1085, "y": 1210 }, { "x": 1190, "y": 1315 }
+  ] },
   { "shape": "rect", "x": 1080, "y": 1220, "w": 280, "h": 200, "kind": "dirt" },
   { "shape": "circle", "x": 1280, "y": 1350, "r": 160, "kind": "sand", "river": true, "dryKind": "sand", "dryColor": "#d2b589" },
 
@@ -72,7 +77,7 @@ window.MAPS["stage2"] = /*MAPDATA*/{
     { "x": 1506, "y": 1015 }, { "x": 1475, "y": 1062 }
   ] },
 
-  // 広場から湖の西岸へ。水位が下がると、水に隠れていた道が鳥居までつながる。
+  // 広場から湖の西岸へ。水位が下がると、水に隠れていた道が石門までつながる。
   { "shape": "path", "kind": "water", "river": true, "dryKind": "water", "dryColor": "#4da6ff", "flowKind": "dirt",
     "width": 112, "points": [
       { "x": 1230, "y": 1080 }, { "x": 1270, "y": 1059 }, { "x": 1335, "y": 995 },
@@ -80,7 +85,7 @@ window.MAPS["stage2"] = /*MAPDATA*/{
       { "x": 1580, "y": 685 }, { "x": 1640, "y": 640 }
     ] },
 
-  // 12) 最上流・水源と出口（⛩️）
+  // 12) 最上流・水源と石門
   { "shape": "circle", "x": 1650, "y": 620, "r": 160, "kind": "stone" },
   { "shape": "circle", "x": 1657, "y": 627, "r": 132, "kind": "dirt" },
 
@@ -106,24 +111,28 @@ window.MAPS["stage2"] = /*MAPDATA*/{
  "boulders": [
   {
    "id": "s2_bomb1",
-   "x": 1050,
-   "y": 920,
-   "r": 30,
-   "size": 60,
+   "x": 1045,
+   "y": 935,
+   "r": 60,
+   "size": 120,
    "sprite": "💣",
    "name": "ばくだん岩"
   },
   {
    "id": "s2_bomb2",
-   "x": 1130,
-   "y": 910,
-   "r": 30,
-   "size": 60,
+   "x": 875,
+   "y": 915,
+   "r": 60,
+   "size": 120,
    "sprite": "💣",
    "name": "ばくだん岩（予備）"
   }
  ],
  "objects": [
+  // 石門の両柱だけにぶつかる。中央は通れる。
+  { "x": 1548, "y": 615, "r": 23, "collisionOnly": true },
+  { "x": 1742, "y": 615, "r": 23, "collisionOnly": true },
+
   // ---- 滝1（下流の滝・ガケ：川を登れないように完全封鎖）----
   { "id": "wf1_l2", "x": 920, "y": 3000, "r": 42, "sprite": "rock-big2" },
   { "id": "wf1_l",  "x": 1000, "y": 2990, "r": 42, "sprite": "rock-big3" },
@@ -159,7 +168,7 @@ window.MAPS["stage2"] = /*MAPDATA*/{
  "markers": [
   { "x": 1100, "y": 3420, "type": "start" },
   { "x": 1250, "y": 2550, "type": "npc" },
-  { "x": 1650, "y": 620, "type": "exit" }
+  { "x": 1645, "y": 535, "type": "exit" }
  ],
  "player": {
   "x": 1100,
@@ -207,45 +216,50 @@ window.MAPS["stage2"] = /*MAPDATA*/{
    "walk": true,
    "walkKey": "spider"
   },
-  // 左岸迂回路の投石敵1（高台から石を投げる）
+  // 運搬路の左側。2匹の連射を交互にやり過ごす。
   {
    "id": "s2e_thrower1",
-   "x": 520,
-   "y": 1850,
-   "sprite": "🐒",
+   "x": 900,
+   "y": 1160,
+   "sprite": "😾",
    "size": 58,
-   "name": "いしなげザル",
+   "name": "いしなげネコ",
    "remember": true,
+   "ifNot": "riverFlowing",
+   "damGuard": true,
+   "barrageDelay": 0.3,
    "maxHp": 14,
    "attack": 1,
    "behavior": "shooter",
    "speed": 0,
-   "shootInterval": 2.2,
-   "shootRange": 360,
+   "shootRange": 320,
    "bulletSprite": "🪨",
    "bulletSpeed": 150,
    "bulletDamage": 1,
-   "walk": true
+   "walk": true,
+   "dir": "right"
   },
-  // 左岸迂回路の投石敵2（右の高台から石を投げる）
   {
    "id": "s2e_thrower2",
-   "x": 840,
-   "y": 1800,
-   "sprite": "🐒",
+   "x": 993,
+   "y": 1310,
+   "sprite": "😾",
    "size": 58,
-   "name": "いしなげザル",
+   "name": "いしなげネコ",
    "remember": true,
+   "ifNot": "riverFlowing",
+   "damGuard": true,
+   "barrageDelay": 3.8,
    "maxHp": 14,
    "attack": 1,
    "behavior": "shooter",
    "speed": 0,
-   "shootInterval": 2.4,
-   "shootRange": 360,
+   "shootRange": 320,
    "bulletSprite": "🪨",
    "bulletSpeed": 150,
    "bulletDamage": 1,
-   "walk": true
+   "walk": true,
+   "dir": "right"
   },
   // 広場のコウモリ敵
   {
@@ -294,13 +308,14 @@ window.MAPS["stage2"] = /*MAPDATA*/{
    "size": 76,
    "name": "ペンギンの ペンタ",
    "r": 48,
+   "riverDriftTo": { "x": 1065, "y": 2735 },
    "variants": [
     {
      "if": "riverFlowing",
      "lines": [
       "わあーっ！ 川に つめたい 水が 戻ってきたよ！！",
       "ざばざば 流れて、とっても 気持ちいいや！ お魚も たくさん 泳いでる！",
-      "リイコちゃん、ベルちゃん、本当に ありがとう！",
+      "リコ、ありがとう！",
       "上流の 湖の 水が へって、西がわの 岸に 道が あらわれたよ！"
      ]
     },
@@ -362,12 +377,13 @@ window.MAPS["stage2"] = /*MAPDATA*/{
  ],
  "gates": [],
  "exit": {
-  "x": 1650,
-  "y": 620,
-  "r": 50,
+  "x": 1645,
+  "y": 535,
+  "r": 42,
+  "arch": { "x": 1645, "y": 620, "width": 248, "sprite": "stage1-stone-arch" },
   "if": "riverFlowing",
   "requireBoss": false,
-  "label": "つぎのステージへ",
+  "label": "静寂の湖へ",
   "lines": [
    "川の 上流を ぬけて、しずかな 湖へ やってきた！",
    "ハナちゃんを さがす 旅は まだまだ つづく…！🎉"
@@ -395,9 +411,9 @@ window.MAPS["stage2"] = /*MAPDATA*/{
   {
    "lines": [
     "（川が 流れて、上流の 湖の 水が へった！）",
-    "（広場から 湖の 西がわの 道を たどって、鳥居へ 行こう！）"
+    "（広場から 湖の 西がわの 道を たどって、石の 門へ 行こう！）"
    ],
-   "point": { "x": 1650, "y": 620 }
+   "point": { "x": 1645, "y": 620 }
   }
  ],
  "intro": null
