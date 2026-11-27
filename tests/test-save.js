@@ -4,9 +4,15 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 
 const drawn = [];
+const skyFills = [];
+const skyGradient = { addColorStop() {} };
 const ctxTarget = {
   measureText: () => ({ width: 10 }),
   fillText: (t, x, y) => drawn.push({ t, x, y }),
+  createLinearGradient: () => skyGradient,
+  fillRect(x, y, w, h) {
+    if (this.fillStyle === skyGradient) skyFills.push({ y, w, h });
+  },
 };
 const ctxStub = new Proxy(ctxTarget, {
   get: (t, k) => (k in t ? t[k] : () => {}),
@@ -145,6 +151,7 @@ const tgCastle = st.triggers.find((t) => t.id === "tg-castle");
 st.player.x = tgCastle.x; st.player.y = tgCastle.y; G._test.step(1 / 60);
 ok("高台で フラグが 立つ", st.flags["sawCastle"] === true);
 ok("カットシーンが はじまる", !!st.cut && st.paused === true);
+ok("高台に着いたときは空を重ねない", skyFills.length === 0);
 const camBefore = { x: st.cam.x, y: st.cam.y };
 // セリフを おくりながら さいごまで。とちゅうの ようすを 見る
 let camMoved = false;
@@ -156,6 +163,8 @@ for (let i = 0; i < 3000 && st.cut; i++) {
   if (dialogOpen()) closeDialogue();
 }
 ok("カメラが しろの ほうへ 動く", camMoved, "y " + Math.round(camBefore.y) + " から");
+ok("城を見るときは画面上端から森の奥まで空を描く",
+  skyFills.some(({ y, w, h }) => y === 0 && w === 900 && h > 300));
 ok("かげマントが すがたを 見せる（次の面への ひき）", sawMant2);
 ok("カットシーンが おわると うごける", st.cut === null && st.paused === false);
 

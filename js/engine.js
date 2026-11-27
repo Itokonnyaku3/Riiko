@@ -3434,6 +3434,29 @@
     }
   }
 
+  // 北の空を地面と木立の間に重ねる。カメラが地図の端を越えても、地面の境目は見せない。
+  function drawCastleSky(ox, oy) {
+    const bottom = oy + 198;
+    if (G.stageId !== "stage1" || !G.cut || bottom <= 0) return;
+
+    ctx.save();
+    const sky = ctx.createLinearGradient(0, oy - 132, 0, bottom);
+    sky.addColorStop(0, "#709cb4");
+    sky.addColorStop(0.62, "#afc9d6");
+    sky.addColorStop(0.82, "#c9d9d9");
+    sky.addColorStop(1, "rgba(201, 217, 217, 0)");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, viewW, bottom);
+
+    const cloud = typeof Assets !== "undefined" && Assets.image("cloud-small");
+    if (cloud) {
+      ctx.globalAlpha = 0.48;
+      ctx.drawImage(cloud, ox + 1455, oy - 88, 84, 58);
+      ctx.drawImage(cloud, ox + 1890, oy - 67, 64, 45);
+    }
+    ctx.restore();
+  }
+
   // ---- びょうが ----
   function draw() {
     // ★画面の ゆれ（当たった とき・ダメージを うけた とき）
@@ -3462,6 +3485,7 @@
     ctx.restore();
 
     drawAreas(ox, oy); // あるける じめん（マップ作成ツールで ぬった ところ）
+    drawCastleSky(ox, oy);
     drawGrid();
 
     // 画面の外にあるものは えがかない（木がたくさんあっても かるく動く）
