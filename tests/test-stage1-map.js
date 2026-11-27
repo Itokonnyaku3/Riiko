@@ -156,5 +156,15 @@ for (const y of [1880, 1850, 1820, 1780]) {
   console.log("  y=" + y + " → 通れる はば " + (lo === null ? "なし" : (hi - lo) + "px (x " + lo + "〜" + hi + ")"));
 }
 
+console.log("\n=== 5) 城と山のまわりに空が見えるか ===");
+const skyTrees = [...built.obstacles, ...built.decorations].filter((part) => {
+  if (!/^(tree|fir|bush)/.test(part.sprite)) return false;
+  const highSky = part.x >= 1050 && part.x < 2175 && part.y < 185;
+  const leftOfCastle = part.x >= 1340 && part.x < 1620 && part.y < 220;
+  return highSky || leftOfCastle;
+});
+console.log((skyTrees.length ? "  NG " : "  OK ") + "城と山の上・城の左に残った木や茂み: " + skyTrees.length + "本");
+if (skyTrees.length) fail++;
+
 console.log("\n" + (fail === 0 ? "✅ ぜんぶ OK" : "❌ NG が " + fail + "件"));
 process.exit(fail === 0 ? 0 : 1);
