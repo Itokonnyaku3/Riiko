@@ -102,7 +102,27 @@ const sameArr = (a, b) => a.every((v, i) => v === b[i]);
   check("straight edge middle is sand", at(1200, 1012) === "sand" || at(1200, 1030) === "sand");
 }
 
-// 6. 速さ（2面のデータ）
+// 6. 2面では、水が戻っても川岸は動かず、橋を描画と通行判定の両方で優先する。
+{
+  const { areas: dry, ground } = M.build(global.window.MAPS["stage2"]).world;
+  const wet = dry.map((a) => a.river ? { ...a, kind: "water", color: waterC } : a);
+  const view = { x: 900, y: 2320, w: 440, h: 420, ground };
+  const before = P({ ...view, areas: dry });
+  const after = P({ ...view, areas: wet });
+  let mismatch = 0;
+  for (let j = 0; j < after.height; j++) {
+    for (let i = 0; i < after.width; i++) {
+      const x = view.x + i * 2 + 1, y = view.y + j * 2 + 1, index = j * after.width + i;
+      const oldTile = before.kinds[before.labels[index]];
+      const newTile = after.kinds[after.labels[index]];
+      if (oldTile.river !== newTile.river || M.isPassable({ areas: wet }, x, y) === newTile.river) mismatch++;
+    }
+  }
+  check("川岸は渇水時・流水時・通行判定で同じ位置", mismatch === 0, "diff=" + mismatch);
+  check("橋は水面より上", keyAt(after, 100, 40) === "wood|" + woodC);
+}
+
+// 7. 速さ（2面のデータ）
 {
   const built = M.build(global.window.MAPS["stage2"]);
   const ar = built.world.areas;

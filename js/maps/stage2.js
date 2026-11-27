@@ -15,9 +15,6 @@ window.MAPS["stage2"] = /*MAPDATA*/{
   { "shape": "rect", "x": 960, "y": 3280, "w": 280, "h": 260, "kind": "dirt" },
   { "shape": "circle", "x": 1100, "y": 3420, "r": 150, "kind": "dirt" },
 
-  // 枯れた川 最下流（スタート地点〜滝1直下）
-  { "shape": "rect", "x": 1000, "y": 2990, "w": 200, "h": 320, "kind": "sand", "river": true, "dryKind": "sand", "dryColor": "#d2b589" },
-
   // 2) 滝1前の右岸迂回路（手書き図の赤い線：右へ大きく迂回）
   { "shape": "rect", "x": 1150, "y": 3240, "w": 380, "h": 160, "kind": "dirt" },
   { "shape": "circle", "x": 1500, "y": 3260, "r": 160, "kind": "dirt" },
@@ -27,18 +24,6 @@ window.MAPS["stage2"] = /*MAPDATA*/{
   { "shape": "circle", "x": 1650, "y": 2520, "r": 170, "kind": "grass2" },
   // 迂回路から橋・オアシスへの接続路
   { "shape": "rect", "x": 1180, "y": 2340, "w": 460, "h": 140, "kind": "dirt" },
-
-  // 3) 枯れた川 中下流（滝1直上〜橋直下）
-  { "shape": "rect", "x": 1000, "y": 2400, "w": 200, "h": 590, "kind": "sand", "river": true, "dryKind": "sand", "dryColor": "#d2b589" },
-
-  // 4) ペンギンのオアシス広場（川の東岸・川べり）
-  { "shape": "circle", "x": 1260, "y": 2550, "r": 130, "kind": "grass2" },
-
-  // 5) 川にかかる「はし（橋）」の足場
-  { "shape": "rect", "x": 960, "y": 2360, "w": 280, "h": 80, "kind": "wood" },
-
-  // 6) 枯れた川 中流（橋直上〜滝2直下）
-  { "shape": "rect", "x": 1000, "y": 2160, "w": 200, "h": 240, "kind": "sand", "river": true, "dryKind": "sand", "dryColor": "#d2b589" },
 
   // 7) 滝2前の左岸迂回路（手書き図の赤い線：橋を渡って左へ迂回して北上）
   { "shape": "circle", "x": 840, "y": 2380, "r": 160, "kind": "dirt" },
@@ -51,9 +36,24 @@ window.MAPS["stage2"] = /*MAPDATA*/{
   { "shape": "circle", "x": 500, "y": 1850, "r": 130, "kind": "stone" },
   { "shape": "circle", "x": 850, "y": 1800, "r": 130, "kind": "stone" },
 
-  // 8) 枯れた川 中上流（滝2直上〜せき止め石手前）
-  { "shape": "rect", "x": 1000, "y": 1350, "w": 200, "h": 810, "kind": "sand", "river": true, "dryKind": "sand", "dryColor": "#d2b589" },
-  { "shape": "circle", "x": 1100, "y": 1750, "r": 150, "kind": "sand", "river": true, "dryKind": "sand", "dryColor": "#d2b589" },
+  // せき止め石から下流までの川筋。滝と橋の継ぎ目は元の位置（x=1100）を通す。
+  { "shape": "path", "kind": "sand", "river": true, "dryKind": "sand", "dryColor": "#d2b589", "width": 200, "points": [
+    { "x": 1390, "y": 1215 }, { "x": 1355, "y": 1259 }, { "x": 1313, "y": 1300 },
+    { "x": 1270, "y": 1350 }, { "x": 1234, "y": 1411 }, { "x": 1175, "y": 1453 }, { "x": 1120, "y": 1505 },
+    { "x": 1079, "y": 1576 }, { "x": 1059, "y": 1660 }, { "x": 1064, "y": 1744 }, { "x": 1082, "y": 1818 },
+    { "x": 1118, "y": 1900 }, { "x": 1149, "y": 1975 }, { "x": 1147, "y": 2044 }, { "x": 1121, "y": 2105 },
+    { "x": 1100, "y": 2160 }, { "x": 1100, "y": 2200 }, { "x": 1092, "y": 2255 }, { "x": 1100, "y": 2340 },
+    { "x": 1100, "y": 2418 }, { "x": 1078, "y": 2500 }, { "x": 1052, "y": 2576 }, { "x": 1048, "y": 2647 },
+    { "x": 1069, "y": 2722 }, { "x": 1107, "y": 2798 }, { "x": 1134, "y": 2874 }, { "x": 1127, "y": 2935 },
+    { "x": 1100, "y": 2990 }, { "x": 1100, "y": 3033 }, { "x": 1085, "y": 3114 }, { "x": 1076, "y": 3185 },
+    { "x": 1097, "y": 3211 }
+  ] },
+
+  // 東岸の草地と橋の足場を川筋の上に重ねる。
+  { "shape": "path", "width": 205, "kind": "grass2", "points": [
+    { "x": 1246, "y": 2521 }, { "x": 1269, "y": 2552 }, { "x": 1301, "y": 2577 }
+  ] },
+  { "shape": "rect", "x": 960, "y": 2360, "w": 280, "h": 80, "kind": "wood" },
 
   // 8) 上流広場（手書き図の「広場」）
   { "shape": "circle", "x": 1050, "y": 1150, "r": 280, "kind": "grass2" },
@@ -67,9 +67,10 @@ window.MAPS["stage2"] = /*MAPDATA*/{
   { "shape": "circle", "x": 1280, "y": 1350, "r": 160, "kind": "sand", "river": true, "dryKind": "sand", "dryColor": "#d2b589" },
 
   // 11) 北東の「湖」（手書き図の「湖」）
-  { "shape": "rect", "x": 1240, "y": 800, "w": 480, "h": 460, "kind": "water", "river": true, "dryKind": "water", "dryColor": "#4da6ff" },
-  { "shape": "circle", "x": 1500, "y": 950, "r": 240, "kind": "water", "river": true, "dryKind": "water", "dryColor": "#4da6ff" },
-  { "shape": "circle", "x": 1650, "y": 800, "r": 200, "kind": "water", "river": true, "dryKind": "water", "dryColor": "#4da6ff" },
+  { "shape": "path", "kind": "water", "river": true, "dryKind": "water", "dryColor": "#4da6ff", "width": 380, "points": [
+    { "x": 1642, "y": 803 }, { "x": 1611, "y": 869 }, { "x": 1559, "y": 946 },
+    { "x": 1506, "y": 1015 }, { "x": 1475, "y": 1062 }
+  ] },
 
   // 12) 最上流・水源と出口（⛩️）
   { "shape": "circle", "x": 1650, "y": 620, "r": 160, "kind": "stone" },
@@ -82,6 +83,12 @@ window.MAPS["stage2"] = /*MAPDATA*/{
  "fill": {
   "on": true,
   "sprite": "🪨",
+  "mix": [
+   { "sprite": "rocks", "weight": 5 },
+   { "sprite": "rocks-moss", "weight": 1 },
+   { "sprite": "rock-d", "weight": 2 },
+   { "sprite": "rock-e", "weight": 2 }
+  ],
   "r": 24,
   "gap": 54,
   "jitter": 12,
@@ -124,9 +131,6 @@ window.MAPS["stage2"] = /*MAPDATA*/{
   { "id": "wf2_basin", "x": 1100, "y": 2190, "r": 0, "sprite": "waterfall-basin" },
   { "id": "wf2_r",  "x": 1190, "y": 2160, "r": 42, "sprite": "cliff-step-r" },
   { "id": "wf2_r2", "x": 1280, "y": 2170, "r": 42, "sprite": "cliff" },
-
-  // ---- 川にかかる「はし（橋）」----
-  { "id": "bridge1", "x": 1100, "y": 2400, "r": 0, "sprite": "bridge" },
 
   // ---- せき止め巨石（ダム: dam: true 手書き図の南東の石）----
   { "id": "dam1", "x": 1220, "y": 1330, "r": 36, "sprite": "🪨", "dam": true },

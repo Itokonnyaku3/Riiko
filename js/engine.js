@@ -4031,7 +4031,7 @@
     const cw = Math.min(AREA_CHUNK_SIZE, w - x), ch = Math.min(AREA_CHUNK_SIZE, h - y);
     const out = window.GroundPainter.paintChunk({
       areas: G.world.areas, ground: G.world.ground, x, y, w: cw, h: ch,
-      scale: NATURAL_SCALE, seed: naturalSeed(),
+      scale: NATURAL_SCALE, seed: naturalSeed(), softGrass: G.stageId === "stage1",
     });
     const OW = out.width, OH = out.height;
     const dw = OW * NATURAL_SCALE, dh = OH * NATURAL_SCALE;
@@ -4061,7 +4061,7 @@
 
     for (const ki of order) {
       const kind = out.kinds[ki];
-      const dilate = !kind.isGround && kind.kind !== "wood"; // ふちの すきまを うめる
+      const dilate = !kind.isGround && !kind.river && kind.kind !== "wood"; // ふちの すきまを うめる
       md.fill(0);
       for (let j = 0; j < OH; j++) {
         for (let i = 0; i < OW; i++) {
@@ -4083,10 +4083,14 @@
       tctx.drawImage(natMaskCvs, 0, 0, dw, dh);
       tctx.globalCompositeOperation = "source-in";
       tctx.setTransform(1, 0, 0, 1, -x, -y); // テクスチャを ワールド座標に そろえる
-      const pat = (typeof Assets !== "undefined" && Assets.getGroundPattern)
-        ? Assets.getGroundPattern(tctx, kind.isGround ? kind.color : kind.kind, kind.color)
-        : kind.color;
-      tctx.fillStyle = pat;
+      // 川にはかげ・さざ波・砂粒を重ねるので、くり返し模様のない地色を使う。
+      let fill = kind.color;
+      if (kind.river) {
+        fill = kind.kind === "water" ? "#4c8b96" : "#d0b27f";
+      } else if (typeof Assets !== "undefined" && Assets.getGroundPattern) {
+        fill = Assets.getGroundPattern(tctx, kind.isGround ? kind.color : kind.kind, kind.color);
+      }
+      tctx.fillStyle = fill;
       tctx.fillRect(x, y, cw, ch);
       tctx.setTransform(1, 0, 0, 1, 0, 0);
       tctx.globalCompositeOperation = "source-over";

@@ -10,7 +10,7 @@
  *
  *  ・領域は「あらい格子の ラベル」を ぼかして 多数決（ワープ + ノイズで ゆらす）で きめる。
  *    かどが まるく、ふちが しぜんに うねる。同じ kind の 重なりは つなぎめなく つながる。
- *  ・板（wood）は 厳密に まっすぐ。
+ *  ・板（wood）と川（river）は、マップの境界をそのまま描く。
  *  ・ワールド座標だけで きまるので、となりの チャンクと つなぎめが そろう（x,y は 4の倍数）。
  *  ・実際の テクスチャは engine.js が Assets.getGroundPattern で ぬる。
  *  ・あたりはんてい（MapData.terrainAt / isPassable）には いっさい さわらない。見た目だけ。
@@ -128,13 +128,13 @@
     // ---- 領域の 表 ----
     const regionIds = {};
     const regions = []; // {key, kind, color, isGround, cls, seed, count}
-    function regionOf(kind, color) {
-      const key = kind + "|" + color;
+    function regionOf(kind, color, river = false) {
+      const key = kind + "|" + color + (river ? "|river" : "");
       let id = regionIds[key];
       if (id === undefined) {
         id = regions.length;
         regionIds[key] = id;
-        regions.push({ key, kind, color, isGround: kind === "ground", cls: kind === "ground" ? K.ground : kindClass(kind), seed: strHash(key) + seed, count: 0 });
+        regions.push({ key, kind, color, river, isGround: kind === "ground", cls: kind === "ground" ? K.ground : kindClass(kind), seed: strHash(key) + seed, count: 0 });
       }
       return id;
     }
@@ -148,16 +148,18 @@
     const rx0 = gx0 * COARSE, ry0 = gy0 * COARSE, rx1 = (gx0 + CW) * COARSE, ry1 = (gy0 + CH) * COARSE;
 
     // このチャンクに かかる エリア
-    const L = [], woodAreas = [];
+    const L = [];
+    let hasWood = false, riverMask = 0;
     const src = opts.areas || [];
     for (let i = 0; i < src.length; i++) {
       const a = src[i];
       const b = areaBounds(a);
       if (b[2] < rx0 - AREA_PAD || b[0] > rx1 + AREA_PAD || b[3] < ry0 - AREA_PAD || b[1] > ry1 + AREA_PAD) continue;
-      const region = regionOf(a.kind, areaColor(a));
+      const region = regionOf(a.kind, areaColor(a), !!a.river);
       const e = { a, b, region, typ: a.shape === "circle" ? 0 : a.shape === "path" ? 2 : 1 };
       L.push(e);
-      if (a.kind === "wood") woodAreas.push(e);
+      if (a.kind === "wood") hasWood = true;
+      if (a.river) riverMask |= (1 << region);
     }
     const n = L.length;
     const bx0 = new Float64Array(n), by0 = new Float64Array(n), bx1 = new Float64Array(n), by1 = new Float64Array(n);
@@ -189,15 +191,6 @@
       }
       return groundRegion;
     }
-    function woodRegionAt(px, py) {
-      // 板が 一番上に あるときだけ 板（上に ほかの エリアが かさなれば 板ではない）
-      for (let i = n - 1; i >= 0; i--) {
-        if (px < bx0[i] || px > bx1[i] || py < by0[i] || py > by1[i]) continue;
-        if (hitTest(L[i], px, py)) return L[i].a.kind === "wood" ? L[i].region : -1;
-      }
-      return -1;
-    }
-
     const K_N = regions.length;
     const coarse = new Uint8Array(CW * CH);
     for (let j = 0; j < CH; j++) {
@@ -294,9 +287,15 @@
         const gi = gI0 + i;
         const wx = (gi + 0.5) * scale;
         const k0 = j * GW + i;
-        if (woodAreas.length) {
-          const wr = woodRegionAt(wx, wy);
-          if (wr >= 0) { lab[k0] = wr; continue; }
+        const mask = useMask ? tileMask[(Math.floor(gj / TILE) - tJ0) * TWn + (Math.floor(gi / TILE) - tI0)] : voteMask;
+        // 川底・水面・橋は同じ輪郭を使う。地面の投票で岸が移動するのを防ぐ。
+        let exact = -1;
+        if (hasWood || (mask & riverMask)) {
+          exact = strictRegion(wx, wy);
+          if (regions[exact].river || regions[exact].cls === K.wood) {
+            lab[k0] = exact;
+            continue;
+          }
         }
         const fx = wx / wstep - lgI, jx = Math.floor(fx), tx = fx - jx;
         const l0 = jy * LW + jx, l1 = l0 + LW;
@@ -304,10 +303,10 @@
         const sx = wx + latX[l0] * w00 + latX[l0 + 1] * w10 + latX[l1] * w01 + latX[l1 + 1] * w11;
         const sy = wy + latY[l0] * w00 + latY[l0 + 1] * w10 + latY[l1] * w01 + latY[l1 + 1] * w11;
         const ci = Math.floor(sx / COARSE) - gx0, cj = Math.floor(sy / COARSE) - gy0;
-        const mask = useMask ? tileMask[(Math.floor(gj / TILE) - tJ0) * TWn + (Math.floor(gi / TILE) - tI0)] : voteMask;
         let nc = 0, only = -1;
-        for (let k = 0; k < K_N; k++) if (mask & (1 << k)) { only = k; cand[nc++] = k; }
-        if (nc === 0) { lab[k0] = strictRegion(wx, wy); continue; }
+        const landMask = mask & ~riverMask;
+        for (let k = 0; k < K_N; k++) if (landMask & (1 << k)) { only = k; cand[nc++] = k; }
+        if (nc === 0) { lab[k0] = exact < 0 ? strictRegion(wx, wy) : exact; continue; }
         if (nc === 1) { lab[k0] = only; continue; }
         let best = -1, bestScore = -1;
         for (let c = 0; c < nc; c++) {
@@ -368,6 +367,7 @@
     const shade = new Uint8ClampedArray(W * H * 4);
     const sF = seed * 29 + 53, sR = seed * 31 + 59;
     const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const turfTint = opts.softGrass ? 0.19 : 0.08;
     for (let j = 0; j < H; j++) {
       const gj = gJ0 + M + j;
       const wy = (gj + 0.5) * scale;
@@ -392,19 +392,45 @@
         const tv = latT[l0] * w00 + latT[l0 + 1] * w10 + latT[l1] * w01 + latT[l1 + 1] * w11;
         if (tv > 0) over(255, 255, 255, 0.10 * (tv > 1 ? 1 : tv));
         else over(0, 0, 0, 0.10 * (tv < -1 ? 1 : -tv));
-        if (cls === K.ground || cls === K.grass) {
+        if (rg.river && cls === K.water) {
+          const depth = Math.min(1, d / DIST_CAP);
+          over(24, 67, 88, 0.36 * depth);
+          over(158, 179, 133, 0.48 * (1 - depth));
+          const ripple = hash2(Math.floor(gi / 11), Math.floor(gj / 9), sR);
+          if (ripple < 0.33 && gj % 9 === Math.floor(ripple * 27) && gi % 11 < 3 + ripple * 14) {
+            over(197, 225, 217, 0.28);
+          }
+          if (d <= 6 && hash2(Math.floor(gi / 3), Math.floor(gj / 4), sF) < 0.24) {
+            over(227, 239, 220, 0.62 * (1 - depth));
+          }
+        } else if (rg.river) {
+          const grain = hash2(gi, gj, sF);
+          over(99, 78, 48, 0.17 * Math.min(1, d / DIST_CAP) + 0.07 * grain);
+          if (grain > 0.94) over(230, 211, 164, 0.43);
+        } else if (cls === K.ground || cls === K.grass) {
           const pv = latP[l0] * w00 + latP[l0 + 1] * w10 + latP[l1] * w01 + latP[l1 + 1] * w11;
-          if (pv > 0) over(235, 255, 190, 0.08 * (pv > 1 ? 1 : pv));
-          else over(0, 24, 10, 0.08 * (pv < -1 ? 1 : -pv));
+          if (pv > 0) over(235, 255, 190, turfTint * clamp01(pv));
+          else over(0, 24, 10, turfTint * clamp01(-pv));
           if (near && near.cls === K.path && d <= 12) over(20, 14, 6, 0.12 * clamp01(1 - (d - 3) / 9));
         } else if (cls === K.path) {
-          if (d <= 9) over(30, 20, 10, 0.22 * clamp01(1 - (d - 3) / 6));
+          if (opts.softGrass && rg.kind === "dirt" && near && (near.cls === K.grass || near.cls === K.ground)) {
+            const edge = clamp01(1 - (d - 3) / 18);
+            over(121, 144, 86, 0.38 * edge * hash2(gi, gj, sF));
+          } else if (d <= 9) over(30, 20, 10, 0.22 * clamp01(1 - (d - 3) / 6));
         } else if (cls === K.water) {
           over(10, 40, 110, 0.35 * (d >= DIST_CAP ? 1 : d / DIST_CAP));
           if (d <= 3) over(255, 255, 255, hash2(gi, gj, sF) < 0.85 ? 0.7 : 0.35);
           else if (d <= 6) over(255, 255, 255, hash2(gi, gj, sR) < 0.6 ? 0.3 : 0.12);
         } else if (cls === K.wood) {
           if (d <= 3) over(30, 16, 6, 0.25);
+          if (riverMask && d <= 9) {
+            if (regions[lab[k - GW * 2]].cls !== K.wood) over(242, 188, 118, 0.25);
+            if (regions[lab[k + GW * 2]].cls !== K.wood) over(58, 32, 15, 0.48);
+          }
+        }
+        if (!rg.river && cls !== K.wood && near && near.river) {
+          const bank = clamp01(1 - (d - 3) / 15);
+          over(176, 152, 115, bank * (0.20 + hash2(gi, gj, sF) * 0.32));
         }
         const o = (j * W + i) * 4;
         shade[o] = ar; shade[o + 1] = ag; shade[o + 2] = ab; shade[o + 3] = aa * 255;
@@ -412,7 +438,7 @@
     }
     return {
       width: W, height: H,
-      kinds: regions.map((r) => ({ key: r.key, kind: r.kind, color: r.color, isGround: r.isGround, count: r.count })),
+      kinds: regions.map((r) => ({ key: r.key, kind: r.kind, color: r.color, river: r.river, isGround: r.isGround, count: r.count })),
       labels, shade,
     };
   }

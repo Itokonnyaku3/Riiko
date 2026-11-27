@@ -110,23 +110,22 @@ const wf2 = (st.obstacles || []).find((o) => o.id === "wf2" || (o.sprite === "wa
 ok("下流に登れない滝1（waterfall）が存在する", !!wf1 && wf1.r > 0);
 ok("中流に登れない滝2（waterfall）が存在する", !!wf2 && wf2.r > 0);
 
-// 川の流路の連続性検証（y: 1350 から 3300 まで 50px ごとに川エリアが存在すること）
-let gapFound = false;
-for (let y = 1360; y <= 3300; y += 40) {
-  const inRiver = riverAreas.some((a) => {
-    if (a.shape === "rect") {
-      return 1100 >= a.x && 1100 <= a.x + a.w && y >= a.y && y <= a.y + a.h;
-    } else if (a.shape === "circle") {
-      return Math.hypot(1100 - a.x, y - a.y) <= a.r;
-    }
-    return false;
-  });
-  if (!inRiver) {
-    gapFound = true;
-    break;
+// 川の流路の連続性検証（湖・滝・橋・下流を一続きでたどれること）
+const channel = riverAreas.find((a) => a.dryKind === "sand" && a.shape === "path");
+let connected = new Set([1480]);
+for (let y = 1060; y <= 3300 && connected.size; y += 10) {
+  const nextRow = new Set();
+  for (let x = 900; x <= 1750; x += 10) {
+    if (!(connected.has(x - 10) || connected.has(x) || connected.has(x + 10))) continue;
+    if (riverAreas.some((a) => MapData.inArea(a, x, y))) nextRow.add(x);
   }
+  connected = nextRow;
 }
-ok("川の流路（最上流〜最下流）が隙間なく連続している", !gapFound);
+ok("川の流路（湖〜最下流）が隙間なく連続している", connected.has(1100));
+ok("川筋は左右に曲がり、滝と橋の中央につながっている",
+  channel && channel.points.some((p) => p.x < 1070) && channel.points.some((p) => p.x > 1130 && p.y > 1750) &&
+  [[1100, 2160], [1100, 2400], [1100, 2990]].every(([x, y]) => MapData.inArea(channel, x, y)));
+ok("水が戻る前は川底を歩ける", MapData.isPassable(st.world, 1050, 2640));
 
 // 川の流路中央（x: 1050〜1150）に滝や橋以外の障害物（岩の壁）が存在しないこと
 const midRiverObstacles = (st.obstacles || []).filter((o) => {
@@ -227,6 +226,10 @@ ok("せき止め巨石が吹き飛び、ダムの石が消滅する", (st.obstac
 ok("川が流れるフラグ（riverFlowing）が立つ", !!st.flags["riverFlowing"]);
 ok("川エリアの kind が water（青い水）に変化する",
   st.world.areas.filter((a) => a.river).every((a) => a.kind === "water"));
+ok("水が戻ると川には入れず、隣の東岸に立てる",
+  !MapData.isPassable(st.world, 1050, 2640) && MapData.isPassable(st.world, 1250, 2550));
+ok("水が戻った後も橋は岸から岸まで渡れる",
+  Array.from({ length: 31 }, (_, i) => 950 + i * 10).every((x) => MapData.isPassable(st.world, x, 2400)));
 
 // 10. 水流カットシーンとペンギンの流され演出
 run(450); // カットシーン進行・完了
