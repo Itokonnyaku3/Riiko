@@ -270,6 +270,7 @@ ok("ブーメランが当たった敵は目を回してスタン（dizzy）状�
 // 4. 盾持ち敵（シールドタートル）のガードと背後崩しテスト
 const shieldEnemy = S.enemies.find(e => e.behavior === "shield");
 ok("盾持ち敵（behavior: shield）が存在する", !!shieldEnemy);
+shieldEnemy.alive = true; // ガード判定を個別に確かめる
 
 // 武器を剣に戻す
 H.swapWeapon();
@@ -293,6 +294,7 @@ shieldEnemy.dirY = -1; // 敵は北向き（背中を見せている）
 S.player.atkCd = 0; // クールダウン解除
 H.useWeapon();
 ok("盾持ち敵の背後からの攻撃はガードを崩してダメージを与える", shieldEnemy.hp < shieldHpBefore);
+Object.assign(shieldEnemy, shieldEnemy.home, { alive: false, hp: shieldEnemy.maxHp, knockT: 0 });
 
 // 古いブーメランを確実に手元に回収
 for (let i = 0; i < 100 && S.boomerang; i++) {
@@ -353,11 +355,26 @@ ok("ミィ加入前に閉じた北門の中央を通れない", S.player.y > 194
 // 7. 湖上砦での包囲ピンチとミィ乱入参戦テスト
 const fortTrig = S.triggers.find(t => t.id === "trig_fort_trap");
 ok("湖上砦の罠トリガーが存在する", !!fortTrig);
+const fortEnemies = () => S.enemies.filter(e => e.spawnIf === "fortBattleStarted");
+const gate = id => S.gates.find(g => g.id === id);
+const hasFence = () => S.obstacles.some(o => o.gateId === "gate_trap" && o.rail);
+ok("広場に入る前は周囲の柵も包囲戦の敵も出ていない",
+  gate("gate_trap").open && !hasFence() && fortEnemies().every(e => !e.alive));
 
-// 砦へ進む
+// 柵が上がる位置より内側へ、自分の足で入る
 S.player.x = fortTrig.x;
-S.player.y = fortTrig.y;
+S.player.y = 2290;
+H.press("ArrowUp", true);
+for (let i = 0; i < 30 && !dialogOpen(); i++) H.step(1 / 60);
+H.press("ArrowUp", false);
+ok("砦に歩き入った瞬間に周囲の柵が閉じ、4体の敵が現れる",
+  dialogOpen() && !gate("gate_trap").open && hasFence() && fortEnemies().filter(e => e.alive).length === 4);
+ok("包囲戦が始まると、砦の中がやり直す場所になる",
+  H.load().flags.fortBattleStarted && S.respawn.x === fortTrig.x && S.respawn.y === 2200);
+G.start("stage3", { continue: true });
 H.step(1 / 60);
+ok("ミィが来る前に中断しても、柵の内側から合流の会話を再開できる",
+  dialogOpen() && hasFence() && !S.flags.miiJoined && fortEnemies().filter(e => e.alive).length === 4);
 
 // ダイアログを進めてミィの乱入カットシーンを実行
 for (let i = 0; i < 60 && !S.flags.miiJoined; i++) {
@@ -376,6 +393,57 @@ ok("砦内に交戦中の敵が存在する", !!fortEnemy);
 H.tapEnemy(fortEnemy.x, fortEnemy.y);
 ok("画面タップでミィがターゲットを認識して攻撃状態（attack）になる", S.partner.state === "attack" && S.partner.target === fortEnemy);
 closeDialogue();
+ok("ミィが来ても敵がいる間は柵と北門が閉まっている",
+  !gate("gate_trap").open && !gate("gate_north").open);
+const approaching = fortEnemies().find(e => e.id === "s3_e_bat2");
+const distanceFromPlayer = e => Math.hypot(e.x - S.player.x, e.y - S.player.y);
+const initialDistance = distanceFromPlayer(approaching);
+S.player.invT = 0;
+S.lastFoe = null;
+run(20);
+ok("会話後は包囲戦の敵がリイコへ向かって動く", distanceFromPlayer(approaching) < initialDistance);
+run(185);
+ok("同じ場所にいると敵が実際にリイコを攻撃する", fortEnemies().some(e => e.id === S.lastFoe));
+run(150); // やられていた場合は再開する
+
+// 戦闘と別に、柵の当たり判定を四方から確かめる。
+for (const e of fortEnemies()) e.alive = false;
+const probes = [
+  ["ArrowLeft", () => S.player.x > 1090], ["ArrowRight", () => S.player.x < 1510],
+  ["ArrowUp", () => S.player.y > 2050], ["ArrowDown", () => S.player.y < 2330],
+];
+ok("柵は東西南北すべてでリイコを止める", probes.every(([arrow, inside]) => {
+  Object.assign(S.player, { x: 1300, y: 2180, knockT: 0 });
+  H.press(arrow, true);
+  run(150);
+  H.press(arrow, false);
+  return inside();
+}));
+
+// 各敵を通常の剣の処理で倒し、最後の1体までは退路が開かないことを確かめる。
+const finishFoe = e => {
+  Object.assign(S.player, { x: 1300, y: 2180, atkCd: 0, invT: 60 });
+  Object.assign(e, { x: 1300, y: 2136, hp: 1, alive: true, dirX: 0, dirY: -1 });
+  if (S.currentWeapon !== "sword") H.swapWeapon();
+  H.face(0, -1);
+  H.useWeapon();
+  run(9);
+};
+finishFoe(fortEnemies()[0]);
+const firstId = fortEnemies()[0].id;
+ok("敵が残っている場合は柵も北門も開かない",
+  S.defeated[firstId] && !gate("gate_trap").open && !gate("gate_north").open);
+G.start("stage3", { continue: true });
+ok("戦闘途中の再開では、柵と残った敵、ミィを復元する",
+  hasFence() && !gate("gate_north").open && S.partner?.name === "ミィ" &&
+  fortEnemies().filter(e => e.alive).length === 3 && !fortEnemies()[0].alive);
+ok("戦闘途中から再開したミィは、砦の中にいて加入時と同じ強さ",
+  distanceFromPlayer(S.partner) < 60 && S.partner.maxHp === 14 && S.partner.attack === 6);
+for (const e of fortEnemies()) e.alive = false;
+for (const e of fortEnemies().slice(1)) finishFoe(e);
+ok("4体を倒すと周囲の柵が消え、北門も開く",
+  S.flags.fortCleared && gate("gate_trap").open && !hasFence() && gate("gate_north").open);
+ok("包囲戦のあとに砦から北門を歩いて通れる", walkTo(1300, 1900));
 
 // 8. 神殿奥での友達ハナ遭遇・かげマント強襲連れ去りドラマテスト
 const hanaTrig = S.triggers.find(t => t.id === "trig_temple_hana");
@@ -413,7 +481,7 @@ G.start("stage3", { continue: true });
 ok("続きから再開すると、開いた宝箱とブーメランが残る",
   S.chests.find(c => c.id === chest.id).opened && S.weapons.includes("boomerang"));
 ok("続きから再開しても水門、砦の北門、神殿の奥扉は閉じ直さない",
-  ["gate_east", "gate_north", "gate_exit"].every(id => S.gates.find(g => g.id === id).open));
+  ["gate_east", "gate_trap", "gate_north", "gate_exit"].every(id => gate(id).open));
 
 // 開いた道は、衝突判定のある通常の移動で先へ進める。
 for (const enemy of S.enemies) enemy.alive = false;
@@ -438,12 +506,36 @@ localStorage.setItem("riiko_save_v1", JSON.stringify(previousSave));
 G.start("stage3", { continue: true });
 ok("ミィ加入前に神殿で保存した旧セーブは、砦に戻って加入イベントを見られる",
   S.respawn.y === 2200 && !S.flags.fortTrapTriggered);
+previousSave.flags = { miiJoined: true, fortTrapTriggered: true };
+localStorage.setItem("riiko_save_v1", JSON.stringify(previousSave));
+G.start("stage3", { continue: true });
+ok("すでにミィと合流していた旧セーブでは、北門を開けた状態で再開する",
+  S.respawn.y === 1450 && gate("gate_north").open && !hasFence());
 
 const edited = { ...window.MAPS.stage3, chests: window.MAPS.stage3.chests.filter(c => c.id !== chest.id) };
 MapData.saveEditedMap("stage3", edited);
 G.start("stage3", { continue: false });
 ok("宝箱追加前の編集マップは、従来どおりブーメランを使える",
   S.isCustomMap && S.weapons.includes("boomerang") && MapData.getEditedMap("stage3"));
+Object.assign(S.player, { x: fortTrig.x, y: fortTrig.y });
+H.step(1 / 60);
+ok("マップエディタで保存しても、同じ砦の地点で柵と敵が現れる",
+  S.isCustomMap && hasFence() && fortEnemies().filter(e => e.alive).length === 4);
+
+const legacyFortMap = {
+  ...edited,
+  gates: edited.gates.map(g => g.id === "gate_trap" || g.id === "gate_north"
+    ? { id: g.id, x: g.x, y: g.id === "gate_trap" ? 2360 : g.y, wall: g.wall }
+    : g),
+};
+MapData.saveEditedMap("stage3", legacyFortMap);
+G.start("stage3", { continue: false });
+Object.assign(S.player, { x: fortTrig.x, y: fortTrig.y });
+H.step(1 / 60);
+closeDialogue();
+G.start("stage3", { continue: true });
+ok("鉄柵を追加する前の編集マップでも、ミィ加入後は先へ進める",
+  S.isCustomMap && S.flags.miiJoined && gate("gate_north").open);
 
 // 結果出力
 let err = 0;

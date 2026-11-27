@@ -174,21 +174,26 @@ window.MAPS["stage3"] = /*MAPDATA*/{
     { "x": 1720, "y": 2650, "r": 20, "sprite": "fence-long" }
    ]
   },
-  // 砦の罠ゲート（南側の退路を塞ぐ柵）
+  // 包囲戦の間だけ、砦の周囲を鉄柵で閉じる。
   {
    "id": "gate_trap",
+   "closedIf": "fortBattleStarted",
+   "openIf": "fortCleared",
    "x": 1300,
-   "y": 2360,
+   "y": 2180,
    "name": "砦の鉄柵",
-   "wall": [
-    { "x": 1260, "y": 2360, "r": 22, "sprite": "fence-tall" },
-    { "x": 1340, "y": 2360, "r": 22, "sprite": "fence-tall" }
+   "fence": [
+    { "x": 1090, "y": 2260 }, { "x": 1090, "y": 2110 },
+    { "x": 1150, "y": 2055 }, { "x": 1460, "y": 2055 },
+    { "x": 1510, "y": 2110 }, { "x": 1510, "y": 2270 },
+    { "x": 1460, "y": 2340 }, { "x": 1140, "y": 2340 }
    ]
   },
-  // 砦の北ゲート（ミィが仲間になると開く）
+  // 砦の北ゲート（包囲戦の敵を倒すと開く）
   {
    "id": "gate_north",
-   "openIf": "miiJoined",
+   "openIf": "fortCleared",
+   "defeatGroup": "fortBattleStarted",
    "hideWhenOpen": true,
    "x": 1300,
    "y": 1950,
@@ -301,6 +306,8 @@ window.MAPS["stage3"] = /*MAPDATA*/{
   // 中央砦の包囲敵（ミィ参戦で共闘する手強い敵群）
   {
    "id": "s3_e_shield1",
+   "spawnIf": "fortBattleStarted",
+   "remember": true,
    "x": 1220,
    "y": 2120,
    "sprite": "🐢",
@@ -312,6 +319,8 @@ window.MAPS["stage3"] = /*MAPDATA*/{
   },
   {
    "id": "s3_e_shield2",
+   "spawnIf": "fortBattleStarted",
+   "remember": true,
    "x": 1380,
    "y": 2120,
    "sprite": "🐢",
@@ -323,6 +332,8 @@ window.MAPS["stage3"] = /*MAPDATA*/{
   },
   {
    "id": "s3_e_bat1",
+   "spawnIf": "fortBattleStarted",
+   "remember": true,
    "x": 1150,
    "y": 2220,
    "sprite": "🦇",
@@ -334,6 +345,8 @@ window.MAPS["stage3"] = /*MAPDATA*/{
   },
   {
    "id": "s3_e_bat2",
+   "spawnIf": "fortBattleStarted",
+   "remember": true,
    "x": 1450,
    "y": 2220,
    "sprite": "🦇",
@@ -433,14 +446,16 @@ window.MAPS["stage3"] = /*MAPDATA*/{
    "id": "trig_fort_trap",
    "x": 1300,
    "y": 2180,
-   "r": 90,
+   "width": 310,
+   "height": 190,
+   "ifNot": "miiJoined",
    "eventInfo": {
     "title": "湖上砦の包囲戦とミィ加入",
-    "fire": "初めて砦中央に入る（fortTrapTriggered が未設定）",
+    "fire": "ミィ加入前に、砦の柵より内側へ入る",
     "effects": [
-     "南の鉄柵を閉じて包囲戦を開始する",
+     "周囲の鉄柵を閉じ、砦の敵が現れる",
      "ミィの乱入会話を再生して仲間に加える",
-     "北門を開き、タップ戦闘を説明する"
+     "ミィと敵を倒すと、周囲の柵と北門が開く"
     ],
     "targets": ["gate_trap", "gate_north"],
     "source": "js/stages/stage3.js#trig_fort_trap"

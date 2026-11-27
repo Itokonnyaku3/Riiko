@@ -422,6 +422,8 @@
   }
 
   // ---- マップエディタ連携：編集されたマップデータをステージに適用 ----
+  const triggerActions = new WeakMap();
+
   function applyMapToStage(stage, rawData) {
     if (!stage || !rawData) return stage;
     const built = build(rawData);
@@ -487,7 +489,14 @@
     // 宝箱・チェックポイント・トリガー・出口・ゲート・ヒント
     if (Array.isArray(rawData.chests)) stage.chests = built.chests;
     if (Array.isArray(rawData.checkpoints)) stage.checkpoints = built.checkpoints;
-    if (Array.isArray(rawData.triggers)) stage.triggers = built.triggers;
+    if (Array.isArray(rawData.triggers)) {
+      if (!triggerActions.has(stage)) {
+        triggerActions.set(stage, new Map((stage.triggers || [])
+          .filter(t => typeof t.action === "function").map(t => [t.id, t.action])));
+      }
+      const actions = triggerActions.get(stage);
+      stage.triggers = built.triggers.map(t => actions.has(t.id) ? { ...t, action: actions.get(t.id) } : t);
+    }
     if (Array.isArray(rawData.gates)) stage.gates = built.gates;
     if (Array.isArray(rawData.boulders)) stage.boulders = built.boulders;
     if (built.exit) stage.exit = built.exit;

@@ -1137,6 +1137,30 @@
     return npc;
   }
 
+  // 見える柵と当たり判定を、同じ頂点から組み立てる。
+  function fenceWall(points) {
+    return points.flatMap((point, index) => {
+      const next = points[(index + 1) % points.length];
+      const dx = next.x - point.x;
+      const dy = next.y - point.y;
+      const count = Math.ceil(Math.hypot(dx, dy) / 34);
+      return Array.from({ length: count }, (_, i) => ({
+        x: point.x + dx * i / count,
+        y: point.y + dy * i / count,
+        r: 16,
+        rail: { x: dx / count, y: dy / count },
+      }));
+    });
+  }
+
+  function setGateOpen(gate, open) {
+    gate.open = open;
+    G.obstacles = G.obstacles.filter(o => o.gateId !== gate.id);
+    if (!open) {
+      for (const w of gate.wall || []) G.obstacles.push({ ...w, gateId: gate.id });
+    }
+  }
+
   // ---- しょきか ----
   function setup(scenario) {
     invalidateAreaChunks();
@@ -1220,7 +1244,7 @@
       const ent = {
         ...e,
         hp: e.maxHp,
-        alive: true,
+        alive: !e.spawnIf || !!G.flags[e.spawnIf],
         atkCd: 0,
         shootCd: e.shootInterval ? e.shootInterval * 0.6 : 0,
         phase: Math.random() * Math.PI * 2, // 一人ひとり開始タイミングをずらす
@@ -1273,7 +1297,10 @@
     // とびら：かべ(木/レンガ)を 障害物に くわえる（あいたら 消える）
     G.gates = (scenario.gates || []).filter(condOk).map((g) => ({
       ...g,
-      open: !!(g.openIf && G.flags[g.openIf]),
+      wall: g.fence ? fenceWall(g.fence) : g.wall,
+      open: (g.closedIf && !G.flags[g.closedIf]) || !!G.flags[g.openIf] ||
+        (G.stageId === "stage3" && G.isCustomMap && !!G.flags.fortCleared &&
+          (g.id === "gate_trap" || g.id === "gate_north")),
       _inside: false,
     }));
     for (const g of G.gates) {
@@ -1308,7 +1335,7 @@
 
     // ミィ（仲間2）の復元
     if ((G.flags.miiJoined || scenario.partner) && !G.partner) {
-      const partnerSrc = scenario.partner || { sprite: "🐱", name: "ミィ", maxHp: 10, attack: 4 };
+      const partnerSrc = scenario.joiningPartner || {};
       const partnerWalk = (window.WALKS && window.WALKS.mii) || null;
       G.partner = {
         x: G.player.x - 44,
@@ -2121,6 +2148,10 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     }
     updatePlayer(dt);
     checkTriggers(); // ぶつかって発生するイベント
+    if (G.paused) {
+      updateCamera();
+      return;
+    }
     updateBoomerang(dt); // 風のブーメラン
     updatePartner(dt);
     checkFairyJoin();
@@ -2311,6 +2342,10 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     }
     if (!sc) return false;
     G.stageId = id;
+    // 以前はミィの加入で砦を通過できた。そこまで進んだセーブは開門済みとする。
+    if (id === "stage3" && G.flags.miiJoined && !G.flags.fortBattleStarted) {
+      G.flags.fortCleared = true;
+    }
 
     // ★マップエディタで編集されたデータがあれば自動適用する
     if (typeof MapData !== "undefined" && MapData.getEditedMap) {
@@ -2367,6 +2402,10 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         G.player.x = safe.x;
         G.player.y = safe.y;
         G.respawn = { x: safe.x, y: safe.y };
+      }
+      if (G.partner) {
+        G.partner.x = G.player.x - 44;
+        G.partner.y = G.player.y + 26;
       }
     }
     G.titleText = sc.title || "";
@@ -2434,6 +2473,19 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     // とびら（アイテムが そろうと あく。まだなら ヒントを出す）
     for (const g of G.gates) {
       if (g.open) continue;
+      if (g.defeatGroup && G.flags[g.defeatGroup] &&
+          !G.enemies.some(e => e.spawnIf === g.defeatGroup && !G.defeated[e.id])) {
+        G.flags[g.openIf] = true;
+        for (const gate of G.gates) {
+          if (gate.openIf === g.openIf) setGateOpen(gate, true);
+        }
+        addFloater(p.x, p.y - 60, "柵が 上がった！", "#ffe36b", 2.5);
+        Sfx.play("solved");
+        madeProgress();
+        saveGame();
+        return;
+      }
+      if (g.fence || g.defeatGroup) continue;
       const have = G.items[g.requireKey] || 0;
       if (have >= g.requireCount) {
         g.open = true;
@@ -2477,7 +2529,9 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     for (const t of G.triggers) {
       if (t._done && t.once !== false) continue;
       if (!condOk(t)) continue;
-      const near = dist(p.x, p.y, t.x, t.y) < (t.r || 50);
+      const near = t.width && t.height
+        ? Math.abs(p.x - t.x) < t.width / 2 && Math.abs(p.y - t.y) < t.height / 2
+        : dist(p.x, p.y, t.x, t.y) < (t.r || 50);
       if (near && !t._inside) {
         t._inside = true;
         t._done = true;
@@ -2491,7 +2545,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         // ★つぶやき（小さな もじ）… 止めない ので テンポが 落ちない
         if (t.mutter) addFloater(p.x, p.y - 46, t.mutter, "#dff");
         if (t.cutscene) startCutscene(t.cutscene);
-        else if (typeof t.action === "function") t.action(G, Sfx, Dialogue, saveGame);
+        else if (typeof t.action === "function") t.action(G, Sfx, Dialogue, { saveGame, setGateOpen, addPartner });
         else if (t.lines) Dialogue.open(t.name || "", t.lines);
         return;
       }
@@ -3032,6 +3086,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     if (e.remember) G.defeated[e.id] = true; // remember:true の てきは 生きかえらない
     madeProgress();
     applySet(e);
+    if (e.spawnIf && e.remember) saveGame();
     addFloater(e.x, e.y - 30, "たおした！✨", "#ffe36b");
     Sfx.play("defeat");
     if (G.partner) {
@@ -3613,6 +3668,15 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     for (const o of G.obstacles) {
       if (o.collisionOnly || !onScreen(o.x, o.y, o.riverDrop ? 110 : 60)) continue;
 
+      if (o.rail) {
+        const y = o.y + o.r * 0.2;
+        renderables.push({
+          baseY: y + o.rail.y / 2,
+          draw: () => drawFenceRail(o.x + ox, y + oy, o.rail),
+        });
+        continue;
+      }
+
       if (o.riverDrop) {
         renderables.push({
           baseY: o.y + o.r * 0.55,
@@ -3717,7 +3781,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
     // とびら
     for (const g of G.gates) {
-      if (g.open && g.hideWhenOpen) continue;
+      if (g.fence || (g.open && g.hideWhenOpen)) continue;
       if (!onScreen(g.x, g.y, 60)) continue;
       renderables.push({
         baseY: g.y + 18,
@@ -3991,6 +4055,29 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     ctx.textBaseline = "middle";
     ctx.fillText(G.titleText, viewW / 2, viewH / 2);
     ctx.globalAlpha = 1;
+  }
+
+  function drawFenceRail(x, y, rail) {
+    ctx.save();
+    ctx.lineCap = "round";
+    const beam = (height) => {
+      ctx.moveTo(x, y - height);
+      ctx.lineTo(x + rail.x, y + rail.y - height);
+    };
+    ctx.beginPath();
+    beam(13);
+    beam(30);
+    ctx.strokeStyle = "#2b3138";
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = "#a5b5bf";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#333a40";
+    ctx.fillRect(x - 4, y - 40, 8, 44);
+    ctx.fillStyle = "#94aab6";
+    ctx.fillRect(x - 2, y - 38, 3, 36);
+    ctx.restore();
   }
 
   // 画面内のブーメラン描画
@@ -4979,7 +5066,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     // 敵の更新（すでに倒した敵はそのまま、生存中の敵の位置を更新）
     G.enemies = (currentStage.enemies || []).filter(condOk).map((e) => {
       const existing = (G.enemies || []).find((ex) => ex.id === e.id);
-      const alive = !G.defeated[e.id] && (existing ? existing.alive : true);
+      const alive = !G.defeated[e.id] && (existing ? existing.alive : !e.spawnIf || !!G.flags[e.spawnIf]);
       const ent = {
         ...e,
         hp: existing ? existing.hp : e.maxHp,
