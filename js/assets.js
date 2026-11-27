@@ -115,6 +115,82 @@
     return false;
   }
 
+  // 川幅200に合わせた岩棚。乾いている時も水が戻った時も、同じ段差を使う。
+  const dropLedge = [[-102, -16], [-79, -24], [-54, -20], [-26, -27], [0, -23],
+    [26, -26], [51, -20], [76, -25], [102, -17]];
+
+  function drawRiverDrop(ctx, x, y, flowing) {
+    ctx.save();
+    ctx.translate(x, y);
+    const polygon = (points, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [px, py] of points) ctx.lineTo(px, py);
+      ctx.closePath();
+      ctx.fill();
+    };
+    const bed = [[102, 19], [79, 29], [50, 25], [21, 34], [-2, 30],
+      [-33, 34], [-56, 25], [-81, 30], [-102, 18]];
+    // 元の岩肌を岩棚の形に切り抜き、画像の直線の縁を隠す。
+    ctx.fillStyle = "rgba(31,28,19,0.22)";
+    ctx.beginPath();
+    ctx.ellipse(0, 25, 99, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    polygon(dropLedge.concat(bed), "#635c4f");
+    ctx.clip();
+    const stone = image("waterfall-dry");
+    if (stone) {
+      ctx.drawImage(stone, 1, 38, stone.naturalWidth - 2, stone.naturalHeight - 38, -104, -29, 208, 67);
+    }
+    ctx.restore();
+
+    if (flowing) {
+      // 上は川面へ透けてつながり、落ちた水は丸い泡になって下流へ散る。
+      const sheet = ctx.createLinearGradient(0, -39, 0, 36);
+      sheet?.addColorStop(0, "rgba(65,129,145,0)");
+      sheet?.addColorStop(0.23, "#528e9c");
+      sheet?.addColorStop(0.56, "#72b2bc");
+      sheet?.addColorStop(0.84, "#a7d8db");
+      sheet?.addColorStop(1, "rgba(139,194,202,0.32)");
+      polygon([[-86, -39], [-53, -38], [-27, -34], [14, -38], [53, -35], [87, -39],
+        [92, -12], [89, 14], [98, 28], [63, 33], [34, 29], [5, 36], [-29, 31],
+        [-60, 35], [-96, 27], [-88, 9], [-92, -11]], sheet || "#72b2bc");
+
+      ctx.save();
+      ctx.translate(0, 32);
+      ctx.scale(99, 26);
+      const foam = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      foam?.addColorStop(0, "rgba(200,239,237,0.74)");
+      foam?.addColorStop(0.48, "rgba(176,224,225,0.45)");
+      foam?.addColorStop(1, "rgba(126,198,209,0)");
+      ctx.fillStyle = foam || "rgba(176,224,225,0.4)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const time = performance.now() / 1000;
+      for (let i = 0; i < 29; i++) {
+        const px = -83 + 6 * i + Math.sin(i * 11) * 4;
+        const phase = (time * (0.87 + (i % 4) * 0.23) + i * 0.617) % 1;
+        const py = -24 + 48 * phase;
+        ctx.fillStyle = "rgba(220,249,245," + (0.15 + phase * 0.46) + ")";
+        ctx.fillRect(px, py, 1.5 + (i % 3), 4 + (i % 4) * 3);
+      }
+      for (let i = 0; i < 20; i++) {
+        const phase = (time * (0.65 + (i % 3) * 0.25) + i * 0.618) % 1;
+        const px = (-74 + i * 7.8) * (1 + phase * 0.16);
+        const py = 25 + phase * (12 + i % 5 * 3) + Math.sin(i * 3) * 7;
+        ctx.fillStyle = "rgba(225,249,237," + (0.82 * (1 - phase)) + ")";
+        ctx.beginPath();
+        ctx.ellipse(px, py, 2 + i % 4, 1 + i % 3 * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   // ---- かざり（ぶつからない）を かく。size は たての 大きさ ----
   function drawDeco(ctx, sprite, x, y, size) {
     const a = def(sprite);
@@ -578,6 +654,7 @@
     label,
     drawGrounded,
     drawPart,
+    drawRiverDrop,
     drawDeco,
     drawEmoji,
     getGroundPattern,

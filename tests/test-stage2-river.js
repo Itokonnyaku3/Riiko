@@ -70,9 +70,11 @@ eval(fs.readFileSync(path.join(ROOT, "js/mapdata.js"), "utf8"));
 global.MapData = global.window.MapData;
 eval(fs.readFileSync(path.join(ROOT, "js/maps/stage1.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/maps/stage2.js"), "utf8"));
+eval(fs.readFileSync(path.join(ROOT, "js/maps/stage3.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/scenario.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage1.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage2.js"), "utf8"));
+eval(fs.readFileSync(path.join(ROOT, "js/stages/stage3.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/engine.js"), "utf8"));
 
 const T = [];
@@ -126,6 +128,12 @@ ok("川筋は左右に曲がり、滝と橋の中央につながっている",
   channel && channel.points.some((p) => p.x < 1070) && channel.points.some((p) => p.x > 1130 && p.y > 1750) &&
   [[1100, 2160], [1100, 2400], [1100, 2990]].every(([x, y]) => MapData.inArea(channel, x, y)));
 ok("水が戻る前は川底を歩ける", MapData.isPassable(st.world, 1050, 2640));
+ok("放水前は湖の西岸の道が水に沈んでいる", !MapData.isPassable(st.world, 1335, 995));
+const exitBeforeRelease = st.exit;
+st.player.x = exitBeforeRelease.x;
+st.player.y = exitBeforeRelease.y;
+run(2);
+ok("放水前は鳥居に着いても3面へ進めない", !exitBeforeRelease._done && st.stageId === "stage2");
 
 // 川の流路中央（x: 1050〜1150）に滝や橋以外の障害物（岩の壁）が存在しないこと
 const midRiverObstacles = (st.obstacles || []).filter((o) => {
@@ -230,26 +238,69 @@ ok("水が戻ると川には入れず、隣の東岸に立てる",
   !MapData.isPassable(st.world, 1050, 2640) && MapData.isPassable(st.world, 1250, 2550));
 ok("水が戻った後も橋は岸から岸まで渡れる",
   Array.from({ length: 31 }, (_, i) => 950 + i * 10).every((x) => MapData.isPassable(st.world, x, 2400)));
+ok("放水で湖の西岸に土の道が現れ、隣の湖には入れない",
+  MapData.terrainAt(st.world, 1335, 995).kind === "dirt" &&
+  MapData.isPassable(st.world, 1335, 995) && !MapData.isPassable(st.world, 1510, 995));
+ok("放水で足元が水になった場合は上流広場へ避難する",
+  st.player.x === 1050 && st.player.y === 1250);
+const postReleaseSave = H.load();
 
 // 10. 水流カットシーンとペンギンの流され演出
 run(450); // カットシーン進行・完了
 closeDialogue();
 
 // 11. ペンギンのセリフ変化
-st.player.x = penguin.x;
-st.player.y = penguin.y;
-run(5);
 ok("川が流れた後、ペンギンが大喜びする",
   penguin.variants[0].lines.some((l) => l.includes("水が 戻ってきた")));
 closeDialogue();
 
-// 12. 開通した奥の出口（⛩️）への到達
-const exit = st.exit;
-ok("出口が存在する", !!exit);
-st.player.x = exit.x;
-st.player.y = exit.y;
-run(10);
-ok("出口に到達してクリアできる", !!st.exit._done);
+// 12. 広場から道に沿って歩き、出口会話を進めて3面へ移る。
+for (const enemy of st.enemies) enemy.alive = false;
+st.bullets = [];
+const route = [[1150, 1120], [1210, 1060], [1270, 1040], [1335, 976],
+  [1395, 890], [1445, 804], [1506, 727], [1580, 666], [1650, 620]];
+for (const [x, y] of route) {
+  for (let i = 0; i < 160 && st.stageId === "stage2"; i++) {
+    const dx = x - st.player.x, dy = y - st.player.y;
+    if (Math.abs(dx) < 4 && Math.abs(dy) < 4) break;
+    H.press("ArrowLeft", dx < -3);
+    H.press("ArrowRight", dx > 3);
+    H.press("ArrowUp", dy < -3);
+    H.press("ArrowDown", dy > 3);
+    run(1);
+  }
+  if (st.stageId === "stage2") {
+    ok("放水後の道を歩いて次の地点に着く", Math.hypot(x - st.player.x, y - st.player.y) < 6, x + "," + y);
+  } else {
+    break;
+  }
+}
+for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) H.press(key, false);
+ok("出口まで実際に歩いて3面へ進める", st.stageId === "stage3");
+
+// 13. 放水済みの古いセーブ（橋の南側が復帰地点）を読み込む。
+postReleaseSave.respawn = { x: 1100, y: 2450 };
+localStorage.setItem("riiko_save_v1", JSON.stringify(postReleaseSave));
+G.start("stage2", { continue: true });
+ok("放水済みセーブを再開しても湖の西岸の道が開いている",
+  st.flags.riverFlowing && MapData.terrainAt(st.world, 1335, 995).kind === "dirt");
+ok("古いセーブの水中の復帰地点を橋の上へ移す", st.player.x === 1100 && st.player.y === 2400);
+postReleaseSave.flags.pikaJoined = false;
+postReleaseSave.respawn = { x: 1050, y: 1250 };
+localStorage.setItem("riiko_save_v1", JSON.stringify(postReleaseSave));
+G.start("stage2", { continue: true });
+ok("ベル加入前でも放水済みなら上流広場から再開する", st.player.x === 1050 && st.player.y === 1250);
+
+// 14. 同じタブで2面を最初から始めたときも放水できる。
+st.riverCutscene = { active: true };
+G.start("stage2", { continue: false });
+ok("面を始め直すと前の放水演出は終了する", !st.riverCutscene);
+const retryBomb = st.boulders[0];
+const retryDam = st.obstacles.find((o) => o.dam);
+retryBomb.x = retryDam.x;
+retryBomb.y = retryDam.y + 45;
+run(5);
+ok("同じタブで2面をやり直しても爆弾岩に点火できる", retryBomb.countdown > 0);
 
 // 結果表示
 console.log("");

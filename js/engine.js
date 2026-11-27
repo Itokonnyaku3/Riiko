@@ -1116,22 +1116,23 @@
     }
   }
 
+  // 川底と、放水で水が引く岸を同じフラグで切り替える。
+  function riverTerrain(areas, flowing) {
+    return areas.map((a) => {
+      if (!a.river) return { ...a };
+      const kind = flowing ? (a.flowKind || "water") : (a.dryKind || "sand");
+      const color = flowing ? (MapData.GROUND_KINDS[kind]?.color || a.color) : (a.dryColor || "#c9a878");
+      return { ...a, kind, color, river: !flowing || kind === "water" };
+    });
+  }
+
   // ---- しょきか ----
   function setup(scenario) {
     invalidateAreaChunks();
     const isRiverFlowing = !!G.flags["riverFlowing"];
     G.world = scenario.world ? { ...scenario.world } : null;
     if (G.world && scenario.world.areas) {
-      G.world.areas = scenario.world.areas.map((a) => {
-        if (a.river) {
-          return {
-            ...a,
-            kind: isRiverFlowing ? "water" : (a.dryKind || "sand"),
-            color: isRiverFlowing ? "#4da6ff" : (a.dryColor || "#c9a878"),
-          };
-        }
-        return { ...a };
-      });
+      G.world.areas = riverTerrain(scenario.world.areas, isRiverFlowing);
     }
 
     // せき止め石（川が流れていれば撤去）
@@ -1329,6 +1330,7 @@
     G.bossDefeated = false;
     G.bullets = [];
     G.floaters = [];
+    G.riverCutscene = null;
     G.move.active = false;
     G.paused = false;
     const dlg = document.getElementById("dialogue");
@@ -1444,6 +1446,26 @@
     if (typeof MapData === "undefined" || !MapData.isPassable || !G.world) return true;
     const footOffset = (ent.size || 44) * 0.28;
     return MapData.isPassable(G.world, x, y + footOffset);
+  }
+
+  // 放水の瞬間や古いセーブの再開時に、水中へ取り残されないようにする。
+  function moveToDryRiverCheckpoint() {
+    const p = G.player;
+    if (!p || isTerrainPassable(p, p.x, p.y)) return false;
+    let nearest = null;
+    let distance = Infinity;
+    for (const c of G.checkpoints) {
+      const d = dist(p.x, p.y, c.x, c.y);
+      if (d < distance && isTerrainPassable(p, c.x, c.y) && isSafePosition(c.x, c.y, PLAYER_R)) {
+        nearest = c;
+        distance = d;
+      }
+    }
+    if (!nearest) return false;
+    p.x = nearest.x;
+    p.y = nearest.y;
+    p.trail = [];
+    return true;
   }
 
   // X/Yを分けて試すことで、水辺や溶岩の縁に沿って自然に滑れる。
@@ -2303,9 +2325,12 @@
       G.player.y = opts.respawn.y;
       G.respawn = { x: opts.respawn.x, y: opts.respawn.y };
       // 2面が新しくなったのに旧マップの座標（y < 2400 かつベル未救出）で復帰しようとした場合は谷の入り口に戻す
-      if (id === "stage2" && G.player.y < 2400 && !G.flags.pikaJoined) {
+      if (id === "stage2" && G.player.y < 2400 && !G.flags.pikaJoined && !G.flags.riverFlowing) {
         G.player.x = (sc.player && sc.player.x) || 1100;
         G.player.y = (sc.player && sc.player.y) || 3420;
+        G.respawn = { x: G.player.x, y: G.player.y };
+      }
+      if (id === "stage2" && G.flags.riverFlowing && moveToDryRiverCheckpoint()) {
         G.respawn = { x: G.player.x, y: G.player.y };
       }
       // ★復帰地点が障害物にめり込んでいる場合は、安全な初期位置へ戻す（フェイルセーフ）
@@ -2344,7 +2369,7 @@
 
   // 出口が つかえるか（ボスの いない ステージでは requireBoss:false に する）
   function exitReady() {
-    if (!G.exit) return false;
+    if (!G.exit || !condOk(G.exit)) return false;
     return G.exit.requireBoss === false || G.bossDefeated;
   }
 
@@ -3141,16 +3166,14 @@
   }
 
   // せき止め巨石（ダム）への到達検知
-  let damCountdownTriggered = false;
   function checkDamDestruction(bld) {
-    if (damCountdownTriggered || bld.countdown != null || G.flags["riverFlowing"]) return;
+    if (G.flags["riverFlowing"] || G.boulders.some((b) => b.countdown != null)) return;
     const damList = (G.obstacles || []).filter((o) => o.dam);
     if (!damList.length) return;
 
     // ダムのいずれかの巨石に接触
     const nearDam = damList.some((d) => Math.hypot(bld.x - d.x, bld.y - d.y) < (bld.r || 28) + (d.r || 30) + 16);
     if (nearDam) {
-      damCountdownTriggered = true;
       bld.countdown = 5.0;
       bld.lastCountInt = 5;
 
@@ -3200,21 +3223,17 @@
 
     // 川の復活！
     G.flags["riverFlowing"] = true;
-    if (G.world && G.world.areas) {
-      G.world.areas.forEach((a) => {
-        if (a.river) {
-          a.kind = "water";
-          a.color = "#4da6ff";
-        }
-      });
-    }
+    if (G.world && G.world.areas) G.world.areas = riverTerrain(G.world.areas, true);
+    if (G.downT <= 0) moveToDryRiverCheckpoint();
     invalidateAreaChunks();
+    madeProgress();
     saveGame();
 
     // 主人公がやられていなければ、③ 水流カメラ追跡＆ペンギン流されカットシーンへ突入！
     if (G.downT <= 0) {
+      const world = G.world;
       setTimeout(() => {
-        startRiverCutscene(bld.x, bld.y);
+        if (G.running && G.world === world) startRiverCutscene(bld.x, bld.y);
       }, 700);
     }
   }
@@ -3352,7 +3371,7 @@
         Dialogue.open("ベル", [
           "やったわ！ 見なさいよ、この 威力！",
           "これで 川に 水が 戻ったわね！",
-          "さあ、あの ペンギンの ところへ 行って 話を聞いてみましょ！"
+          "湖の 水が へって、西がわに 道が 見えるわ。広場から 鳥居へ 行けそうよ！"
         ]);
       }
     }
@@ -3525,7 +3544,15 @@
     // しょうがいぶつ（かげ＋絵）
     const isRiverFlowing = !!G.flags["riverFlowing"];
     for (const o of G.obstacles) {
-      if (o.collisionOnly || !onScreen(o.x, o.y, 60)) continue;
+      if (o.collisionOnly || !onScreen(o.x, o.y, o.riverDrop ? 110 : 60)) continue;
+
+      if (o.riverDrop) {
+        renderables.push({
+          baseY: o.y + o.r * 0.55,
+          draw: () => Assets.drawRiverDrop(ctx, o.x + ox, o.y + oy, isRiverFlowing),
+        });
+        continue;
+      }
 
       // 滝の枯れ・流水の連動
       let sprite = o.sprite;
@@ -4803,8 +4830,11 @@
 
     // 地形・障害物・装飾パーツを即座に更新
     invalidateAreaChunks();
-    G.world = currentStage.world;
-    G.obstacles = (currentStage.obstacles || []).map((o) => ({ ...o }));
+    const flowing = !!G.flags.riverFlowing;
+    G.world = { ...currentStage.world, areas: riverTerrain(currentStage.world.areas, flowing) };
+    G.obstacles = (currentStage.obstacles || [])
+      .filter((o) => !(flowing && o.dam))
+      .map((o) => ({ ...o }));
     G.decorations = (currentStage.decorations || []).map((d) => ({ ...d }));
 
     // とびらの壁を障害物に追加
