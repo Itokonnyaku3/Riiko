@@ -3525,7 +3525,7 @@
     // しょうがいぶつ（かげ＋絵）
     const isRiverFlowing = !!G.flags["riverFlowing"];
     for (const o of G.obstacles) {
-      if (!onScreen(o.x, o.y, 60)) continue;
+      if (o.collisionOnly || !onScreen(o.x, o.y, 60)) continue;
 
       // 滝の枯れ・流水の連動
       let sprite = o.sprite;
@@ -3609,10 +3609,15 @@
     }
 
     for (const c of G.chests) {
-      if (!onScreen(c.x, c.y, 40)) continue;
+      if (!onScreen(c.x, c.y, 60)) continue;
       renderables.push({
         baseY: c.y + 14,
-        draw: () => drawSprite(c.opened ? "📭" : "🎁", c.x + ox, c.y + oy, 34),
+        draw: () => {
+          const sprite = c.opened ? c.openSprite : c.closedSprite;
+          if (!Assets.drawGrounded(ctx, sprite, c.x + ox, c.y + oy + 14, 64)) {
+            drawSprite(c.opened ? "📭" : "🎁", c.x + ox, c.y + oy, 34);
+          }
+        },
       });
     }
 
@@ -3629,14 +3634,26 @@
     }
 
     // 出口（つぎのステージへ。ボスをたおすと 光る）
-    if (G.exit && onScreen(G.exit.x, G.exit.y, 60)) {
+    const exit = G.exit;
+    const arch = exit && exit.arch;
+    if (arch && onScreen(arch.x, arch.y, arch.width)) {
       renderables.push({
-        baseY: G.exit.y + 20,
+        baseY: arch.y,
+        draw: () => {
+          const x = arch.x + ox, y = arch.y + oy;
+          const height = Assets.drawGrounded(ctx, arch.sprite, x, y, arch.width);
+          if (!height) drawSprite("🚪", x, y - 24, 48);
+          drawNameTag(exit.label || "つぎのステージへ", x, y - (height || 54) - 12);
+        },
+      });
+    } else if (exit && !arch && onScreen(exit.x, exit.y, 60)) {
+      renderables.push({
+        baseY: exit.y + 20,
         draw: () => {
           ctx.globalAlpha = exitReady() ? 1 : 0.4;
-          drawSprite("⛩️", G.exit.x + ox, G.exit.y + oy, 48);
+          drawSprite("⛩️", exit.x + ox, exit.y + oy, 48);
           ctx.globalAlpha = 1;
-          drawNameTag(G.exit.label || "つぎのステージへ", G.exit.x + ox, G.exit.y + oy - 36);
+          drawNameTag(exit.label || "つぎのステージへ", exit.x + ox, exit.y + oy - 36);
         },
       });
     }

@@ -1032,6 +1032,7 @@
       } else if (kind === "exit") {
         label = o.label || "出口";
       } else if (kind === "chest") {
+        drawn = A.drawGrounded(ctx, o.closedSprite, o.x, o.y + 14, 64);
         label = o.item ? "宝:" + o.item : "宝箱";
       } else if (kind === "trigger") {
         label = (o.eventInfo && o.eventInfo.title) || o.name || o.id || "トリガー";
@@ -1049,6 +1050,8 @@
       }
     };
     drawEventLinks();
+    const arch = d.exit && d.exit.arch;
+    if (arch && on(arch, arch.width)) A.drawGrounded(ctx, arch.sprite, arch.x, arch.y, arch.width);
     if (d.player) drawOne("start", d.player, -1);
     if (d.exit) drawOne("exit", d.exit, -1);
     (d.npcs || []).forEach((o, i) => drawOne("npc", o, i));

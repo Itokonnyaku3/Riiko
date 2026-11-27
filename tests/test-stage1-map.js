@@ -90,7 +90,8 @@ const POINTS = {
   "三つ目の広場入口（cp2）":   [1150, 1650],
   "三つ目の広場（突進敵）":    [1450, 1300],
   "見晴らしの高台":           [1500, 750],
-  "出口":                     [1500, 520],
+  "石門の 中央":             [built.exit.arch.x, built.exit.arch.y],
+  "石門の 先の 出口":        [built.exit.x, built.exit.y],
 };
 
 console.log("=== 1) ふつうに 遊んだとき ===");
@@ -103,6 +104,21 @@ for (const [name, p] of Object.entries(POINTS)) {
   console.log((ok ? "  OK  " : "  NG  ") + name + "  (" + p + ")");
   if (!ok) fail++;
 }
+
+const { arch } = built.exit;
+const passage = [
+  [arch.x, arch.y + 65], [arch.x, arch.y], [1497, 475], [1481, 433],
+  [built.exit.x, built.exit.y], [1473, 357],
+];
+const roadContinues = passage.every(([x, y]) =>
+  M.terrainAt(built.world, x, y)?.kind === "dirt" && at(f1.seen, x, y));
+console.log((roadContinues ? "  OK " : "  NG ") + "土の 道が 石門を くぐって 出口の 奥まで 続く");
+if (!roadContinues) fail++;
+
+const piers = built.obstacles.filter((o) => o.collisionOnly);
+const piersBlock = piers.length === 2 && piers.every((o) => !at(f1.seen, o.x, o.y));
+console.log((piersBlock ? "  OK " : "  NG ") + "石門の 左右の 柱は すり抜けられない");
+if (!piersBlock) fail++;
 
 console.log("\n=== 2) 行けては いけない ところ ===");
 const forbidden = {

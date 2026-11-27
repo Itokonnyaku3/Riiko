@@ -199,8 +199,15 @@ ok("つづきから：たおした てきは 生きかえらない",
   st.enemies.filter((e) => e.id === "e1")[0].alive === false);
 
 // ===== 7) 面の きりかえ =====
-st.player.x = st.exit ? st.exit.x : 1500; st.player.y = st.exit ? st.exit.y : 520;
+const arch = st.exit.arch;
+st.player.x = arch.x;
+st.player.y = arch.y + 15;
 G._test.step(1 / 60);
+ok("石門の 手前では 出口の かいわは 出ない", !st.exit._done && !dialogOpen());
+G._test.press("ArrowUp", true);
+for (let i = 0; i < 90 && !st.exit._done; i++) G._test.step(1 / 60);
+G._test.press("ArrowUp", false);
+ok("石門を くぐってから 出口に つく", st.exit._done && st.player.y < arch.y - 60);
 ok("出口で かいわが 出る", st.paused === true && dialogOpen());
 closeDialogue();
 st = G._test.state;

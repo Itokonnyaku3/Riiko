@@ -302,8 +302,11 @@ def build():
                 "w": img.width, "h": img.height,
                 "r": r, "size": size, "em": em,
             })
-    # 手動生成された追加パーツ（滝・崖・空・雲・樹冠）
+    # スプライトシートとは別に用意した追加パーツ
     EXTRA_PARTS = [
+        {"id": "stage1-chest-closed", "label": "森の たからばこ", "group": "thing", "w": 128, "h": 128, "r": 0, "size": 64, "em": "🎁"},
+        {"id": "stage1-chest-open", "label": "森の あいた たからばこ", "group": "thing", "w": 128, "h": 128, "r": 0, "size": 64, "em": "📭"},
+        {"id": "stage1-stone-arch", "label": "森の 石門", "group": "build", "w": 384, "h": 254, "r": 0, "size": 164, "em": "🚪"},
         {"id": "tree-canopy", "label": "きの はっぱ", "group": "tree", "w": 150, "h": 135, "r": 0, "size": 70, "em": "🌿"},
         {"id": "tree-canopy2", "label": "きの はっぱ2", "group": "tree", "w": 146, "h": 142, "r": 0, "size": 70, "em": "🌿"},
         {"id": "waterfall", "label": "たき", "group": "land", "w": 180, "h": 96, "r": 42, "size": 96, "em": "🌊"},

@@ -282,25 +282,20 @@ window.MAPS["stage1"] = /*MAPDATA*/{
    "r": 280,
    "kind": "grass"
   },
+  { "shape": "path", "width": 208, "kind": "grass2", "points": [
+    {"x": 1502, "y": 585}, {"x": 1500, "y": 520}, {"x": 1497, "y": 475},
+    {"x": 1481, "y": 433}, {"x": 1471, "y": 393}, {"x": 1473, "y": 357}
+  ] },
   { "shape": "path", "width": 300, "kind": "dirt", "points": [
     {"x": 1340, "y": 1462}, {"x": 1410, "y": 1403}, {"x": 1494, "y": 1342}, {"x": 1569, "y": 1265},
     {"x": 1641, "y": 1172}, {"x": 1681, "y": 1088}, {"x": 1690, "y": 1003}, {"x": 1664, "y": 914},
-    {"x": 1618, "y": 820}, {"x": 1567, "y": 754}
+    {"x": 1618, "y": 820}
   ] },
-  {
-   "shape": "circle",
-   "x": 1500,
-   "y": 620,
-   "r": 260,
-   "kind": "stone"
-  },
-  {
-   "shape": "circle",
-   "x": 1500,
-   "y": 480,
-   "r": 220,
-   "kind": "stone"
-  },
+  { "shape": "path", "width": 146, "kind": "dirt", "points": [
+    {"x": 1618, "y": 820}, {"x": 1566, "y": 757}, {"x": 1531, "y": 696}, {"x": 1509, "y": 637},
+    {"x": 1501, "y": 579}, {"x": 1500, "y": 520}, {"x": 1497, "y": 475}, {"x": 1481, "y": 433},
+    {"x": 1471, "y": 393}, {"x": 1473, "y": 357}, {"x": 1488, "y": 322}
+  ] },
   {
    "shape": "path",
    "points": [
@@ -4271,7 +4266,7 @@ window.MAPS["stage1"] = /*MAPDATA*/{
    "sprite": "tree-big"
   },
   {
-   "x": 1497,
+   "x": 1555,
    "y": 296,
    "r": 30,
    "sprite": "tree-big"
@@ -4301,7 +4296,7 @@ window.MAPS["stage1"] = /*MAPDATA*/{
    "sprite": "tree-big"
   },
   {
-   "x": 1423,
+   "x": 1377,
    "y": 311,
    "r": 30,
    "sprite": "tree-big"
@@ -4337,7 +4332,7 @@ window.MAPS["stage1"] = /*MAPDATA*/{
    "sprite": "tree-big"
   },
   {
-   "x": 1527,
+   "x": 1558,
    "y": 331,
    "r": 30,
    "sprite": "tree-big"
@@ -4421,7 +4416,7 @@ window.MAPS["stage1"] = /*MAPDATA*/{
    "sprite": "tree-big"
   },
   {
-   "x": 1540,
+   "x": 1573,
    "y": 393,
    "r": 30,
    "sprite": "tree-big"
@@ -4463,7 +4458,7 @@ window.MAPS["stage1"] = /*MAPDATA*/{
    "sprite": "tree-big"
   },
   {
-   "x": 1459,
+   "x": 1378,
    "y": 419,
    "r": 26,
    "sprite": "tree"
@@ -4893,6 +4888,8 @@ window.MAPS["stage1"] = /*MAPDATA*/{
   }
  ],
  "obstacles": [
+  { "x": 1403, "y": 515, "r": 23, "collisionOnly": true },
+  { "x": 1597, "y": 515, "r": 23, "collisionOnly": true },
   {
    "sprite": "rock-big",
    "x": 1060,
@@ -6017,6 +6014,8 @@ window.MAPS["stage1"] = /*MAPDATA*/{
    "id": "c1",
    "x": 600,
    "y": 2200,
+   "closedSprite": "stage1-chest-closed",
+   "openSprite": "stage1-chest-open",
    "key": "プレゼント",
    "keys": [
     "メダル"
@@ -6028,6 +6027,8 @@ window.MAPS["stage1"] = /*MAPDATA*/{
    "id": "c2",
    "x": 1980,
    "y": 3050,
+   "closedSprite": "stage1-chest-closed",
+   "openSprite": "stage1-chest-open",
    "key": "プレゼント",
    "item": "🎁 プレゼント",
    "message": "たからばこを あけた！『プレゼント🎁』を てにいれた！（東の小部屋）"
@@ -6183,9 +6184,11 @@ window.MAPS["stage1"] = /*MAPDATA*/{
  ],
  "gates": [],
  "exit": {
-  "x": 1500,
-  "y": 520,
-  "r": 60,
+  "x": 1471,
+  "y": 393,
+  "r": 42,
+  "arch": { "x": 1500, "y": 520, "width": 248, "sprite": "stage1-stone-arch" },
+  "label": "ささやきの谷へ",
   "requireBoss": false,
   "lines": [
    "この さきは「ささやきの谷」。",

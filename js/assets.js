@@ -56,6 +56,15 @@
     return BASE + DATA.dir + id + ".png";
   }
 
+  // イベントの絵を足元にそろえ、描けた絵の高さを返す。
+  function drawGrounded(ctx, id, x, footY, width) {
+    const im = id && image(id);
+    if (!im) return 0;
+    const height = width * im.naturalHeight / im.naturalWidth;
+    ctx.drawImage(im, x - width / 2, footY - height, width, height);
+    return height;
+  }
+
   // ---- 絵文字で かく（絵が ない ときの 代わり）----
   function drawEmoji(ctx, ch, x, y, size) {
     ctx.fillStyle = "#000"; // かげの うすい色が のこって いても くっきり かく
@@ -567,6 +576,7 @@
     image,
     radius,
     label,
+    drawGrounded,
     drawPart,
     drawDeco,
     drawEmoji,
