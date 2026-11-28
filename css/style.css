@@ -393,20 +393,40 @@ canvas#game {
   display: none;
 }
 
-/* ヒントボタン・ぶき切り替えボタン（ピカが 仲間に なったら／ぶきが増えたら 出る） */
+/* ベルのヒントは武器の横に小さく置く。 */
 .abtn.small {
   width: 58px;
   height: 58px;
   font-size: 26px;
   align-self: flex-end;
 }
-#btn-weapon-swap {
-  background: rgba(230, 245, 255, 0.85);
-  border: 2px solid rgba(70, 130, 180, 0.6);
-  font-size: 24px;
+#btn-boomerang {
+  background-color: #e7f2ffdc;
+  border: 2px solid #6b93b5;
 }
-#btn-weapon-swap:active {
-  background: rgba(100, 180, 255, 0.95);
+#btn-boomerang:is(:active, .pressed) {
+  background-color: #a5d5ff;
+}
+.abtn:focus-visible {
+  outline: 3px solid #ffd18e;
+  outline-offset: 2px;
+}
+@media (max-width: 540px) {
+  #actions {
+    right: 9px;
+    bottom: 12px;
+    gap: 7px;
+  }
+  .abtn {
+    width: clamp(44px, 13vw, 68px);
+    height: clamp(44px, 13vw, 68px);
+    font-size: clamp(26px, 7vw, 34px);
+  }
+  .abtn.small {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+  }
 }
 .abtn.hidden {
   display: none;

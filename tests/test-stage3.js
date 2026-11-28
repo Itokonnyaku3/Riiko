@@ -85,6 +85,7 @@ eval(fs.readFileSync(path.join(ROOT, "js/scenario.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage1.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage2.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage3.js"), "utf8"));
+eval(fs.readFileSync(path.join(ROOT, "js/stages/stage4-visuals.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage4-finale.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage4.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/engine.js"), "utf8"));
@@ -136,7 +137,7 @@ ok("初期位置が湖畔の船着き場（y: 3550付近）にある", S.player 
 ok("妖精ベルが最初から帯同している", S.fairy !== null && S.fairy.name === "ベル");
 ok("初期状態では相棒猫ミィはまだ加入していない（null）", S.partner === null);
 ok("宝箱を開ける前は剣だけを所持している", S.weapons.length === 1 && S.weapons[0] === "sword");
-ok("取得前は武器の切り替えボタンが隠れている", els["btn-weapon-swap"].classList.contains("hidden"));
+ok("取得前はブーメランのボタンが隠れている", els["btn-boomerang"].classList.contains("hidden"));
 ok("初期装備武器は『けん』である", S.currentWeapon === "sword");
 
 // 湖そのものは通れず、上に重なった木道・浅瀬だけを歩ける
@@ -175,7 +176,8 @@ H.press("ArrowRight", false);
 ok("出発点から右を押し続けるだけで宝箱が開く", chest.opened);
 ok("宝箱を開けるとブーメランを取得して装備する",
   chest.opened && S.flags.hasBoomerang && S.currentWeapon === "boomerang");
-ok("取得後は画面の武器ボタンが🪃になる", els["btn-sword"].textContent === "🪃");
+ok("取得後は剣とブーメランのボタンが両方使える",
+  !els["btn-sword"].classList.contains("hidden") && !els["btn-boomerang"].classList.contains("hidden"));
 
 S.player.x = 1330;
 S.player.y = 3570;
@@ -235,8 +237,12 @@ ok("歩いて最初の場所から離れても追尾し、現在の手元に戻�
   Math.hypot(long.x - S.player.x, long.y - S.player.y) < 0.01 &&
   Math.hypot(long.x - movingStartX, long.y - movingStartY) > 25);
 
-const button = els["btn-sword"];
+const button = els["btn-boomerang"];
 const pointer = { pointerId: 7, preventDefault() {}, stopPropagation() {} };
+els["btn-sword"].dispatch("pointerdown", pointer);
+ok("キーボード用の装備がブーメランでも、剣のボタンで剣を振れる",
+  S.currentWeapon === "boomerang" && S.player.atkCd > 0 && S.boomerang === null && S.boomerangCharge === null);
+run(40);
 H.face(0, -1);
 button.dispatch("pointerdown", pointer);
 run(18);
@@ -716,6 +722,8 @@ ok("カギを受け取り牢を開けて、ハナのいる部屋に歩いて入�
 H.press("d", true);
 run(13);
 H.press("d", false);
+ok("点灯後は城を見渡してからエンディングへ進む", S.flags.castleLit && !!S.cut && !S.flags.castleFinished);
+run(335);
 ok("ハナがランプをともしてエンディングが表示される",
   S.flags.castleLit && S.flags.castleFinished && S.endingVisible &&
   !els["game-ending"].classList.contains("hidden") && H.load().flags.castleFinished);
@@ -725,6 +733,12 @@ ok("クリア後の『つづきから』でエンディングを見られる", S
 G.start("stage4", { continue: false });
 ok("面選択から遊び直すと通常のゲーム画面と仕掛けに戻る",
   !S.endingVisible && els["game-ending"].classList.contains("hidden") && !S.flags.castleFinished);
+const roaming = S.npcs.filter(n => n.roam);
+const firstCatX = roaming[0].x;
+run(70);
+ok("複数の部屋のネコに画像と通れる巡回ルートがあり、実際に歩く",
+  roaming.length === 10 && roaming.every(n => n.walk && n.roam.every(([x, y]) => MapData.isPassable(S.world, x, y))) &&
+  roaming[0].x !== firstCatX);
 
 // 結果出力
 let err = 0;

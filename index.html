@@ -4,7 +4,7 @@
   content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
 />
 <title>ねこの相棒とふしぎの島</title>
-<link rel="stylesheet" href="css/style.css?v=20261128_finale" />
+<link rel="stylesheet" href="css/style.css?v=20261128_castle_lights" />
 
 <!-- ===== パスワードのとびら（かんたんな目隠し） ===== -->
 <div id="gate" class="overlay">
@@ -51,7 +51,7 @@
     <div id="map-sync-toast" class="hidden"></div>
 
     <!-- あそびかたの小さなヒント -->
-    <div id="hint">うごく：ボタン／WASD　・　🗡️ボタン／Jキー：けんを ふる　・　はなしを すすめる：タップ／スペース</div>
+    <div id="hint">うごく：ボタン／WASD　・　ぶき：ボタン／Jキー　・　はなしを すすめる：タップ／スペース</div>
 
     <!-- かいわのウィンドウ -->
     <div id="dialogue" class="hidden">
@@ -74,8 +74,8 @@
 
     <!-- けん・ぶき（こうげき）。もっている ものだけ ここに ふえる -->
     <div id="actions">
-      <button id="btn-sword" class="abtn" aria-label="ぶき">🗡️</button>
-      <button id="btn-weapon-swap" class="abtn small hidden" aria-label="ぶききりかえ" title="ぶきを きりかえる">🔁</button>
+      <button id="btn-sword" class="abtn" type="button" aria-label="けん" title="けんを ふる">🗡️</button>
+      <button id="btn-boomerang" class="abtn hidden" type="button" aria-label="風のブーメラン" title="おして はなすと なげる">🪃</button>
       <button id="btn-hint" class="abtn small hidden" aria-label="ヒント">💡</button>
     </div>
 
@@ -103,14 +103,15 @@
 <script src="js/maps/stage1.js?v=20261127_castle_clearing"></script>
 <script src="js/maps/stage2.js?v=20261127_terrain"></script>
 <script src="js/maps/stage3.js?v=20261128_fort"></script>
-<script src="js/maps/stage4.js?v=20261128_finale"></script>
+<script src="js/maps/stage4.js?v=20261128_castle_lights"></script>
 <!-- ぜんたいの せってい（あいことば・キャラの絵・面の じゅんばん） -->
 <script src="js/scenario.js?v=20260906_1145"></script>
 <!-- 面ごとの おはなし -->
 <script src="js/stages/stage1.js?v=20260906_1145"></script>
 <script src="js/stages/stage2.js?v=20260906_1145"></script>
 <script src="js/stages/stage3.js?v=20261128_fort"></script>
-<script src="js/stages/stage4-finale.js?v=20261128_finale"></script>
-<script src="js/stages/stage4.js?v=20261128_finale"></script>
-<script src="js/engine.js?v=20261128_finale"></script>
+<script src="js/stages/stage4-visuals.js?v=20261128_castle_lights"></script>
+<script src="js/stages/stage4-finale.js?v=20261128_castle_lights"></script>
+<script src="js/stages/stage4.js?v=20261128_castle_lights"></script>
+<script src="js/engine.js?v=20261128_castle_lights"></script>
 <script src="js/main.js?v=20261128_finale"></script>

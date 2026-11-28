@@ -583,7 +583,7 @@
   //      { despawn:["mant","hana"] },                     // 人を 消す
   //      { set:"prologueDone" },                          // フラグを 立てる
   //    ] }
-  function startCutscene(cs) {
+  function startCutscene(cs, onEnd) {
     let steps = cs.steps;
     if (!steps) {
       // むかしの かんたんな かたちを steps に なおす
@@ -591,7 +591,7 @@
       if (cs.look) steps.push({ look: cs.look, wait: cs.hold == null ? 1.0 : cs.hold });
       if (cs.lines && cs.lines.length) steps.push({ name: cs.name || "", lines: cs.lines });
     }
-    G.cut = { steps: steps.slice(), i: -1, look: null, wait: 0, move: null };
+    G.cut = { steps: steps.slice(), i: -1, look: null, wait: 0, move: null, onEnd };
     G.paused = true; // うごけない（見せ場だから）
     Bgm.duck(true);
     nextCutStep();
@@ -689,11 +689,13 @@
 
   function endCutscene() {
     if (!G.cut) return;
+    const onEnd = G.cut.onEnd;
     G.cut = null;
     G.actors = [];
     G.paused = false;
     Bgm.duck(false);
     saveGame();
+    onEnd?.();
   }
 
   // カットシーン中の カメラの 目あて（なめらかに 近づく）
@@ -1161,7 +1163,7 @@
     }
   }
 
-  const stageTools = { saveGame, setGateOpen, addPartner };
+  const stageTools = { saveGame, setGateOpen, addPartner, startCutscene };
 
   function showEnding(visible) {
     if (G.endingVisible === visible) return;
@@ -1309,6 +1311,8 @@
     G.checkpoints = (scenario.checkpoints || []).map((c) => ({ ...c, _done: false }));
     G.cooperativeSwitch = scenario.cooperativeSwitch || null;
     G.drawStageGround = scenario.drawGround || null;
+    G.drawStageLighting = scenario.drawLighting || null;
+    G.stageVisuals = { elapsed: 0 };
     G.updateStage = scenario.update || null;
     G.endingFlag = scenario.endingFlag || null;
     showEnding(!!(G.endingFlag && G.flags[G.endingFlag]));
@@ -1749,7 +1753,7 @@
     if (!G.weapons || G.weapons.length <= 1) return;
     const idx = G.weapons.indexOf(G.currentWeapon);
     const nextIdx = (idx + 1) % G.weapons.length;
-    G.boomerangCharge = null;
+    if (G.boomerangCharge?.input === "space") G.boomerangCharge = null;
     G.currentWeapon = G.weapons[nextIdx];
     updateWeaponUI();
     Sfx.play("talk");
@@ -1758,20 +1762,7 @@
   }
 
   function updateWeaponUI() {
-    const swordBtn = document.getElementById("btn-sword");
-    const swapBtn = document.getElementById("btn-weapon-swap");
-    if (!swordBtn) return;
-    if (G.currentWeapon === "boomerang") {
-      swordBtn.textContent = "🪃";
-      if (swordBtn.setAttribute) swordBtn.setAttribute("aria-label", "ブーメラン");
-    } else {
-      swordBtn.textContent = "🗡️";
-      if (swordBtn.setAttribute) swordBtn.setAttribute("aria-label", "けん");
-    }
-    if (swapBtn && swapBtn.classList && swapBtn.classList.toggle) {
-      const hasMultiple = G.weapons && G.weapons.length > 1;
-      swapBtn.classList.toggle("hidden", !hasMultiple);
-    }
+    document.getElementById("btn-boomerang")?.classList.toggle("hidden", !G.weapons.includes("boomerang"));
   }
 
   function useWeapon() {
@@ -1788,7 +1779,7 @@
 const BOOMERANG_CHARGE_TIME = 0.85;
 
   function beginBoomerangCharge(input) {
-    if (!G.running || G.paused || G.cut || G.downT > 0 || G.boomerangCharge) return false;
+    if (!G.running || G.paused || G.cut || G.downT > 0 || G.boomerangCharge || !G.weapons.includes("boomerang")) return false;
     G.boomerangCharge = { input, time: 0 };
     return true;
   }
@@ -2186,12 +2177,35 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     }
   }
 
+  function updateRoamingNpcs(dt) {
+    for (const npc of G.npcs) {
+      if (!npc.roam || !condOk(npc)) continue;
+      const next = npc.roamIndex ?? 1;
+      const [x, y] = npc.roam[next];
+      const dx = x - npc.x;
+      const dy = y - npc.y;
+      const d = Math.hypot(dx, dy);
+      const step = (npc.roamSpeed || 24) * dt;
+      if (d <= step) {
+        npc.x = x;
+        npc.y = y;
+        npc.roamIndex = (next + 1) % npc.roam.length;
+      } else {
+        npc.x += dx / d * step;
+        npc.y += dy / d * step;
+      }
+      advanceWalk(npc, dt, dx, dy);
+    }
+  }
+
   // ---- こうしん（毎フレーム） ----
   function update(dt) {
     if (G.endingFlag && G.flags[G.endingFlag]) {
       showEnding(true);
       return;
     }
+    G.stageVisuals.elapsed += dt;
+    updateRoamingNpcs(dt);
     if (G.titleT > 0) G.titleT -= dt;
     if (G.cut) {
       updateCutscene(dt);
@@ -2294,7 +2308,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
     // 他のキャラクター（NPC）との重なり防止（話しかけ距離30より少し狭い24pxで自然に押し戻す）
     for (const n of G.npcs) {
-      if (!condOk(n)) continue;
+      if (n.roam || !condOk(n)) continue;
       const dx = p.x - n.x;
       const dy = p.y - n.y;
       const d = Math.hypot(dx, dy);
@@ -2588,7 +2602,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     // とうじょうじんぶつ（ヒントをくれる）
     //   ★ちかづきすぎ ないと 話しかけない。NPCごとに r で かえられる
     for (const n of G.npcs) {
-      if (!condOk(n)) continue;
+      if (n.roam || !condOk(n)) continue;
       const near = dist(p.x, p.y, n.x, n.y) < (n.r || NPC_TALK_R);
       if (near && !n._inside) {
         n._inside = true;
@@ -2771,6 +2785,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       if (e.flashT > 0) e.flashT -= dt;
       if (e.touchCd > 0) e.touchCd -= dt;
       if (e.guardCueT > 0) e.guardCueT = Math.max(0, e.guardCueT - dt);
+      if (e.armorBreakT > 0) e.armorBreakT = Math.max(0, e.armorBreakT - dt);
       e.attackedT += dt; // こうげきして から の 時間（ジャスト反げき用）
 
       // 斬られて うしろに さがる
@@ -3934,7 +3949,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
             if (!drawWalker(n, n.x + ox, n.y + oy, 0)) {
               drawSprite(n.sprite, n.x + ox, n.y + oy, 38);
             }
-            drawNameTag(n.name, n.x + ox, n.y + oy - 34);
+            if (n.name) drawNameTag(n.name, n.x + ox, n.y + oy - 34);
           }
         },
       });
@@ -4000,13 +4015,8 @@ const BOOMERANG_CHARGE_TIME = 0.85;
           if (e.behavior === "shield") {
             drawSprite("🛡️", ex + ox - 18, ey + oy - 4, 24);
           }
-          if (e.shadowArmor) {
-            ctx.beginPath();
-            ctx.ellipse(ex + ox, ey + oy + bob, e.size * 0.41, e.size * 0.50, 0, 0, Math.PI * 2);
-            ctx.strokeStyle = "#be91fa";
-            ctx.lineWidth = 4;
-            ctx.stroke();
-          }
+          if (e.shadowArmor || e.armorBreakT > 0) drawShadowArmor(e, ex + ox, ey + oy + bob);
+          if (e.shadowArmor) drawNameTag("かげの よろい", ex + ox, ey + oy - top - 13);
           if (e.chargeState === "dizzy" && e.behavior !== "charge") {
             const a = e.phase * 3;
             drawSprite("🌀", ex + ox + Math.cos(a) * 14, ey + oy - top - 10, 26);
@@ -4120,6 +4130,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     // 風のブーメラン
     drawBoomerang(ox, oy);
 
+    G.drawStageLighting?.(ctx, G, ox, oy, viewW, viewH);
     drawFairy(ox, oy); // 仲間1 ピカ
     drawGuide(ox, oy); // ヒント3の 光る しるし
     drawRiverCutscene(ox, oy); // 水流・ペンギン流されカットシーン演出
@@ -4189,6 +4200,48 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     ctx.fillRect(x - 4, y - 40, 8, 44);
     ctx.fillStyle = "#94aab6";
     ctx.fillRect(x - 2, y - 38, 3, 36);
+    ctx.restore();
+  }
+
+  function drawShadowArmor(enemy, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(enemy.size / 112, enemy.size / 112);
+    if (!enemy.shadowArmor) {
+      const fade = enemy.armorBreakT / 0.7;
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = "#e6cbff";
+      const radius = 37 + 65 * (1 - fade);
+      for (let i = 0; i < 8; i++) {
+        ctx.save();
+        ctx.rotate(i * Math.PI / 4 + enemy.phase * 0.3);
+        ctx.fillRect(radius, -4, 10, 8);
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // 肩、胸、外側の輪郭を大きな形に分け、離れた位置からもよろいと分かるようにする。
+    const plate = (points, color) => {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (const [px, py] of points.slice(1)) ctx.lineTo(px, py);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.stroke();
+    };
+    ctx.lineJoin = "round";
+    ctx.lineWidth = enemy.guardCueT > 0.66 ? 5 : 3;
+    ctx.strokeStyle = enemy.guardCueT > 0.66 ? "#fff0ff" : "#d4a4ff";
+    ctx.shadowColor = "#b569ff";
+    ctx.shadowBlur = 13;
+    plate([[-53, -23], [-37, -38], [-20, -30], [-16, 2], [-37, 14], [-53, 1]], "#472063");
+    plate([[53, -23], [37, -38], [20, -30], [16, 2], [37, 14], [53, 1]], "#472063");
+    plate([[-25, -12], [0, -1], [25, -12], [21, 23], [0, 42], [-21, 23]], "#2f154deF");
+    ctx.shadowBlur = 0;
+    plate([[0, 0], [10, 12], [0, 28], [-10, 12]], "#ca81fa");
     ctx.restore();
   }
 
@@ -4846,6 +4899,9 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
   // ---- 入力イベント ----
   function bindInput() {
+    const sword = document.getElementById("btn-sword");
+    const boomerang = document.getElementById("btn-boomerang");
+    const onWeaponButton = e => e.target === sword || e.target === boomerang;
     canvas.addEventListener(
       "pointerdown",
       (ev) => handlePointer(ev.clientX, ev.clientY, true),
@@ -4881,6 +4937,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       }
 
       // 武器使用（けん / ブーメラン）：J または スペース
+      if (!G.paused && e.key === " " && onWeaponButton(e)) return;
       if (isAction) {
         e.preventDefault();
         if (!e.repeat && !G.keys["_sword"]) {
@@ -4895,7 +4952,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     window.addEventListener("keyup", (e) => {
       if (!G.running || G.endingVisible) return;
       if (e.key === " ") {
-        e.preventDefault();
+        if (!onWeaponButton(e) || G.boomerangCharge?.input === "space") e.preventDefault();
         endBoomerangCharge("space", true);
       }
       if (e.key === "j" || e.key === "J" || e.key === " " || e.key === "Enter") {
@@ -4908,7 +4965,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     window.addEventListener("blur", () => {
       G.keys["_sword"] = false;
       G.boomerangCharge = null;
-      document.getElementById("btn-sword")?.classList.remove("pressed");
+      boomerang?.classList.remove("pressed");
     });
 
     // ヒントボタン（ピカが 仲間に なったら 出る）
@@ -4920,16 +4977,6 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         // 押したら いまの こまり具合より 1つ こい ヒントを 出す
         const lv = Math.min(3, Math.max(1, G.hintLv + 1));
         if (showHint(lv)) G.hintLv = lv;
-      });
-    }
-
-    // 武器切り替えボタン（画面）
-    const swapBtn = document.getElementById("btn-weapon-swap");
-    if (swapBtn) {
-      swapBtn.addEventListener("pointerdown", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        swapWeapon();
       });
     }
 
@@ -4951,32 +4998,36 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       });
     }
 
-    // 武器ボタン（画面：けん / ブーメラン）
-    const sb = document.getElementById("btn-sword");
-    if (sb) {
-      sb.addEventListener("pointerdown", (ev) => {
+    // 剣は押すと振る。風のブーメランは押した指を離すと投げる。
+    sword?.addEventListener("pointerdown", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (G.running && !G.endingVisible) swingSword();
+    });
+    sword?.addEventListener("click", ev => {
+      if (ev.detail === 0 && G.running && !G.endingVisible) swingSword();
+    });
+    if (boomerang) {
+      boomerang.addEventListener("pointerdown", ev => {
         ev.preventDefault();
         ev.stopPropagation();
-        if (G.currentWeapon === "boomerang") {
-          if (!beginBoomerangCharge(ev.pointerId)) return;
-          sb.setPointerCapture?.(ev.pointerId);
-        } else {
-          useWeapon();
-        }
-        sb.classList.add("pressed");
+        if (!beginBoomerangCharge(ev.pointerId)) return;
+        boomerang.setPointerCapture?.(ev.pointerId);
+        boomerang.classList.add("pressed");
       });
-      const off = () => sb.classList.remove("pressed");
-      sb.addEventListener("pointerup", (ev) => {
+      boomerang.addEventListener("pointerup", ev => {
         endBoomerangCharge(ev.pointerId, true);
-        off();
+        boomerang.classList.remove("pressed");
       });
-      const cancel = (ev) => {
+      const cancel = ev => {
         endBoomerangCharge(ev.pointerId, false);
-        off();
+        boomerang.classList.remove("pressed");
       };
-      sb.addEventListener("pointercancel", cancel);
-      sb.addEventListener("lostpointercapture", cancel);
-      sb.addEventListener("pointerleave", off);
+      boomerang.addEventListener("pointercancel", cancel);
+      boomerang.addEventListener("lostpointercapture", cancel);
+      boomerang.addEventListener("click", ev => {
+        if (ev.detail === 0) throwBoomerang();
+      });
     }
   }
 

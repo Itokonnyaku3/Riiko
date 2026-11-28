@@ -1,6 +1,10 @@
 // 回廊、まおうの間、ハナの牢の進行と演出。
 (function () {
   const phaseHp = [40, 28, 12, 0];
+  const farewell = [
+    { name: "ハナ", lines: ["これで、みんな まっくらな よるも あんしんだね。", "リイコ、ミィ、ベル。むかえに きてくれて ありがとう！"] },
+    { name: "みはりネコたち", lines: ["さようならニャ。こんどは ともだちとして あそびに きてニャ！"] },
+  ];
 
   function awaken(game, id) {
     const enemy = game.enemies.find(e => e.id === id);
@@ -12,14 +16,10 @@
     if (gate && !gate.open) setGateOpen(gate, true);
   }
 
-  function showFarewell(game, Sfx, dialogue, save) {
-    dialogue.open("ハナ", ["これで、みんな まっくらな よるも あんしんだね。", "リイコ、ミィ、ベル。むかえに きてくれて ありがとう！"], () => {
-      dialogue.open("みはりネコたち", ["さようならニャ。こんどは ともだちとして あそびに きてニャ！"], () => {
-        game.flags.castleFinished = true;
-        Sfx.play("solved");
-        save();
-      });
-    });
+  function finishEnding(game, Sfx, save) {
+    game.flags.castleFinished = true;
+    Sfx.play("solved");
+    save();
   }
 
   const actions = {
@@ -57,19 +57,27 @@
         });
       });
     },
-    castle_rescue(game, Sfx, dialogue, { saveGame }) {
+    castle_rescue(game, Sfx, dialogue, { saveGame, startCutscene }) {
+      const finish = () => finishEnding(game, Sfx, saveGame);
       if (game.flags.castleLit) {
-        showFarewell(game, Sfx, dialogue, saveGame);
+        startCutscene({ steps: farewell }, finish);
         return;
       }
       dialogue.open("ハナ", ["リイコ！ こんどは いっしょに かえれるね。"], () => {
         dialogue.open("リイコ", ["うん！ さいごに、しろの ランプを いっしょに みにいこう。"], () => {
           dialogue.open("ハナ", ["わたしが つけるね。せーの……！"], () => {
             game.flags.castleLit = true;
+            game.stageVisuals.litAt = game.stageVisuals.elapsed;
             game.respawn = { x: 2345, y: 280 };
             Sfx.play("solved");
             saveGame();
-            showFarewell(game, Sfx, dialogue, saveGame);
+            startCutscene({ steps: [
+              { look: { x: 2230, y: 300 }, wait: 1.4 },
+              { look: { x: 1860, y: 395 }, wait: 1.15 },
+              { look: { x: 1205, y: 350 }, wait: 1.15 },
+              { look: { x: 540, y: 645 }, wait: 1.3 },
+              ...farewell,
+            ] }, finish);
           });
         });
       });
@@ -123,6 +131,7 @@
     if (!boss?.alive) return;
     const phase = flags.castleBossPhase3 ? 3 : flags.castleBossPhase2 ? 2 : 1;
     if (boss.castlePhase !== phase) setBossPhase(boss, phase, game);
+    if (boss.shadowArmor && flags.castleMoonlight) boss.armorBreakT = 0.7;
     boss.shadowArmor = phase === 3 && !flags.castleMoonlight;
     if (phase === 3 || boss.hp > boss.minimumHp) return;
 
@@ -173,21 +182,14 @@
     ctx.setLineDash([]);
   }
 
-  function draw(ctx, game, masonry, lantern, windmill) {
+  function draw(ctx, game, windmill) {
     // 入口の座標では奥の部屋が見えないので、描画を省く。
     if (game.cam.x < 130 && game.cam.y > 335) return;
-    ctx.fillStyle = "#29273c";
-    ctx.fillRect(890, 0, 1610, 83);
-    ctx.fillRect(890, 677, 1610, 645);
-    for (const [x, w] of [[920, 507], [1508, 722], [2304, 155]]) {
-      masonry(ctx, x, 83, w, 48);
-    }
     ctx.fillStyle = "#775068";
     ctx.fillRect(567, 195, 421, 37);
     ctx.strokeStyle = "#bd8869";
     ctx.lineWidth = 2;
     ctx.strokeRect(576, 199, 406, 29);
-    for (const x of [628, 864, 1050, 1368, 1585, 2165, 2244]) lantern(ctx, x, 180);
     paintGrate(ctx, 1468, 184, 129, game.flags.castleMantoDefeated);
     paintGrate(ctx, 2268, 221, 125, game.flags.castleHanaFreed);
     const sw = game.crystalSwitches.find(s => s.id === "castle_moon_windmill");
@@ -220,14 +222,6 @@
     }
     for (const e of game.enemies) {
       if (e.alive && e.arena) paintChargeHint(ctx, e);
-    }
-    if (game.flags.castleLit) {
-      lantern(ctx, 2431, 270);
-      lantern(ctx, 2342, 204);
-      lantern(ctx, 2187, 226);
-    } else {
-      ctx.fillStyle = "#41394e";
-      ctx.fillRect(2423, 260, 16, 24);
     }
   }
 

@@ -124,19 +124,38 @@ window.MAPS.stage4 = {
   ],
   npcs: [
     {
-      id: "castle_sleeping_guard", x: 671, y: 784, r: 67, sprite: "🐈",
-      name: "みはりネコ", lines: ["ぐう……。ハナなら、ろうかの おくニャ……。", "むにゃ……。いまのは ないしょニャ……。"],
+      id: "castle_sleeping_guard", x: 671, y: 774, r: 67, sprite: "🐈",
+      name: "みはりネコ", walkKey: "castleGray", size: 60,
+      lines: ["ぐう……。ハナなら、ろうかの おくニャ……。", "むにゃ……。いまのは ないしょニャ……。"],
     },
     {
       id: "hana_castle_note", x: 532, y: 660, r: 48, sprite: "💌", ifNot: "castleHanaNote",
       name: "ハナの おてがみ", set: "castleHanaNote",
       lines: ["リイコへ。おくの おへやに つれていかれたよ。", "ろうかで まってる。ミィが いっしょなら、きっと だいじょうぶ。"],
     },
-    { id: "castle_kitten", x: 792, y: 278, r: 1, name: "すやすや", sprite: "🐈", if: "castleKittenFound", lines: ["すぅ……。"] },
+    { id: "castle_kitten", x: 792, y: 278, r: 1, name: "すやすや", sprite: "🐈", walkKey: "castleCalico",
+      size: 39, if: "castleKittenFound", lines: ["すぅ……。"] },
     { id: "castle_maou_waiting", x: 2188, y: 310, r: 1, size: 94, name: "やみの まおう",
       sprite: "😈", walkKey: "maou", if: "castleBossDefeated", ifNot: "castleHanaFreed", lines: ["……。"] },
     { id: "castle_hana", x: 2380, y: 278, r: 1, name: "ハナ", sprite: "👧", walkKey: "hana", ifNot: "castleLit", lines: ["リイコ！"] },
     { id: "castle_hana_lantern", x: 2416, y: 273, r: 1, name: "ハナ", sprite: "👧", walkKey: "hana", if: "castleLit", lines: ["ついたよ！"] },
+    ...[
+      [[399, 1239], [490, 1246], [622, 1218]],
+      [[680, 1086], [579, 1104], [466, 1109]],
+      [[267, 697], [399, 682], [331, 746]],
+      [[688, 630], [797, 600], [864, 632]],
+      [[612, 233], [717, 213], [852, 233]],
+      [[991, 512], [1110, 543], [1211, 519]],
+      [[1316, 501], [1390, 523]],
+      [[1603, 556], [1749, 583], [1659, 607]],
+      [[1908, 573], [2120, 551], [2053, 611]],
+      [[2323, 356], [2421, 369]],
+    ].map((roam, i) => ({
+      id: "castle_roaming_cat_" + i, x: roam[0][0], y: roam[0][1], roam,
+      sprite: "🐈", walkKey: i % 2 ? "castleGray" : "castleCalico",
+      size: i % 3 ? 51 : 58, roamSpeed: 23 + i % 4 * 5,
+      if: i === 9 ? "castleLit" : undefined,
+    })),
   ],
   triggers: [
     {

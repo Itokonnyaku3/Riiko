@@ -5,39 +5,28 @@
   const puzzle = data.cooperativeSwitch;
   const windmill = map.crystalSwitches[0];
   const finale = window.Stage4Finale;
+  const visuals = window.CastleVisuals;
+  const layout = visuals.masonryLayout(data);
 
-  function masonry(ctx, x, y, w, h) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    ctx.fillStyle = "#262235";
-    ctx.fillRect(x, y, w, h);
-    const stones = ["#514c65", "#454057", "#5b546a", "#49445d"];
-    for (let row = 0; row * 23 < h; row++) {
-      for (let col = -1; col * 53 < w; col++) {
-        const rx = x + col * 53 + (row % 2) * 26;
-        const ry = y + row * 23;
-        ctx.fillStyle = stones[(row * 3 + col + 4) % stones.length];
-        ctx.fillRect(rx, ry, 51, 21);
-        ctx.fillStyle = "#ffffff0f";
-        ctx.fillRect(rx, ry, 51, 2);
-      }
-    }
-    ctx.restore();
+  for (const [key, coat] of [["castleGray", "gray"], ["castleCalico", "calico"]]) {
+    const prefix = "assets/castle-cats/" + coat + "-";
+    const left = [prefix + "left1.png", prefix + "left2.png"];
+    const right = [prefix + "right1.png", prefix + "right2.png"];
+    window.WALKS[key] = { left, right, up: left, down: right };
   }
 
-  function lantern(ctx, x, y) {
-    ctx.fillStyle = "#e5ab5538";
-    ctx.beginPath();
-    ctx.ellipse(x, y + 8, 28, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
+  function lantern(ctx, x, y, glow) {
     ctx.fillStyle = "#252236";
     ctx.fillRect(x - 9, y - 13, 18, 27);
+    ctx.fillStyle = "#64516a";
+    ctx.fillRect(x - 6, y - 9, 12, 17);
+    ctx.save();
+    ctx.globalAlpha = glow;
     ctx.fillStyle = "#ffd685";
     ctx.fillRect(x - 6, y - 9, 12, 17);
     ctx.fillStyle = "#fff0c8";
     ctx.fillRect(x - 3, y - 8, 4, 14);
+    ctx.restore();
   }
 
   function drawBridge(ctx, gate) {
@@ -155,38 +144,18 @@
   function drawCastleGround(ctx, game) {
     const bridge = game.gates.find(g => g.id === "gate_drawbridge");
     const door = game.gates.find(g => g.id === "gate_paw_hall");
-    // 影の色で水と城壁をなじませ、仕掛けと通り道に灯りを残す。
+    visuals.drawFloor(ctx, game, layout);
     ctx.fillStyle = "#26385d69";
-    ctx.fillRect(0, 848, 1080, 156);
-    ctx.fillStyle = "#27283b";
-    ctx.fillRect(0, 235, 160, 613);
-    ctx.fillRect(900, 270, 20, 578);
-    masonry(ctx, 160, 267, 30, 581);
-    masonry(ctx, 890, 267, 30, 581);
+    ctx.fillRect(0, 848, 890, 156);
     drawHallRug(ctx);
-    for (const x of [160, 626]) {
-      masonry(ctx, x, 740, 294, 108);
-      for (let i = 0; i < 5; i++) masonry(ctx, x + i * 61, 722, 44, 20);
-    }
-    ctx.strokeStyle = "#7f6e8c";
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(454, 838);
-    ctx.lineTo(454, 789);
-    ctx.quadraticCurveTo(454, 747, 540, 747);
-    ctx.quadraticCurveTo(626, 747, 626, 789);
-    ctx.lineTo(626, 838);
-    ctx.stroke();
     if (bridge) {
       drawBridge(ctx, bridge);
       drawWindmill(ctx, windmill, bridge.bridgeProgress);
     }
     for (const x of [425, 655]) {
-      lantern(ctx, x, 800);
       ctx.fillStyle = "#3d3442";
       ctx.fillRect(x - 3, 1037, 6, 25);
       ctx.fillRect(x - 10, 1061, 20, 5);
-      lantern(ctx, x, 1033);
     }
 
     // 板は足の下、ごうしの下端にはミィの通るすき間がある。
@@ -198,8 +167,6 @@
     ctx.fillRect(379, 328, 5, 145);
     for (let x = 192; x <= 382; x += 15) ctx.fillRect(x, 432, 5, 36);
     for (let y = 329; y <= 464; y += 15) ctx.fillRect(378, y - 11, 7, 17);
-    masonry(ctx, 160, 260, 304, 68);
-    masonry(ctx, 616, 260, 304, 68);
     if (door && !door.open) {
       ctx.fillStyle = "#4c3048";
       ctx.fillRect(464, 260, 152, 68);
@@ -211,8 +178,11 @@
       ctx.fillRect(524, 297, 8, 8);
       ctx.fillRect(548, 297, 8, 8);
     }
-    for (const x of [434, 646]) lantern(ctx, x, 296);
-    finale.draw(ctx, game, masonry, lantern, drawWindmill);
+    finale.draw(ctx, game, drawWindmill);
+    const lit = visuals.daylight(game);
+    for (const [x, y, waitsForHana] of visuals.lamps) {
+      lantern(ctx, x, y, waitsForHana ? lit : 0.35 + lit * 0.65);
+    }
   }
 
   window.STAGES.stage4 = {
@@ -226,6 +196,7 @@
     fairy: { sprite: "🧚", name: "ベル", size: 46, potions: 2 },
     cooperativeSwitch: puzzle,
     drawGround: drawCastleGround,
+    drawLighting: visuals.drawLighting,
     update: finale.update,
     endingFlag: "castleFinished",
     hints: [
