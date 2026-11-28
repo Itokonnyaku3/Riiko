@@ -94,6 +94,7 @@
       { id: "bridge-right", label: "はしの みぎ", group: "build", w: 111, h: 119, r: 28, size: 66, em: "🌉" },
       { id: "deck", label: "てすりの だい", group: "build", w: 162, h: 154, r: 34, size: 82, em: "🌉" },
       { id: "stage1-stone-arch", label: "森の 石門", group: "build", w: 384, h: 254, r: 0, size: 164, em: "🚪" },
+      { id: "castle-pillar", label: "おしろの 石の はしら", group: "build", w: 122, h: 224, r: 36, size: 140, em: "🧱" },
       { id: "castle-far", label: "とおくの しろ", group: "land", w: 328, h: 311, r: 70, size: 220, em: "🏰" },
       { id: "scenery-lake", label: "とおくの みずうみ", group: "land", w: 611, h: 311, r: 0, size: 200, em: "🏞️" },
       { id: "mountain", label: "やま", group: "land", w: 284, h: 187, r: 60, size: 130, em: "⛰️" },

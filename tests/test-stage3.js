@@ -1,6 +1,6 @@
 // 3面「静寂の湖」の本格テスト
 // 武器切り替え、ブーメラン遠隔攻撃・スタン、通路と水門、包囲戦ミィ乱入参戦、盾持ち敵、ハナ連れ去りドラマ演出
-// 3面から4面への引き継ぎ、はね橋、肉球の広間、再開
+// 3面から4面への引き継ぎ、城の仕掛け、ボス戦、エンディング、再開
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
@@ -85,6 +85,7 @@ eval(fs.readFileSync(path.join(ROOT, "js/scenario.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage1.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage2.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage3.js"), "utf8"));
+eval(fs.readFileSync(path.join(ROOT, "js/stages/stage4-finale.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/stages/stage4.js"), "utf8"));
 eval(fs.readFileSync(path.join(ROOT, "js/engine.js"), "utf8"));
 
@@ -603,7 +604,127 @@ ok("ミィが待つ肉球とリイコの足あとで扉が開く",
 ok("扉を通って次の回廊に着ける", walkTo(540, 215) && S.flags.castleReachedCorridor);
 G.start("stage4", { continue: true });
 ok("つづきから始めても橋と扉は開いていて回廊から再開できる",
-  S.gates.every(g => g.open) && S.respawn.y === 246 && S.player.y === 246);
+  S.gates.filter(g => ["gate_drawbridge", "gate_paw_hall"].includes(g.id)).every(g => g.open) &&
+  S.respawn.y === 246 && S.player.y === 246);
+
+// 城の奥。通常の移動で部屋をつなぎ、戦闘の判定は各場面の位置をそろえて測る。
+const moveRoute = (...points) => points.every(([x, y]) => walkTo(x, y));
+const enemyInCastle = id => S.enemies.find(e => e.id === id);
+const castleGate = id => S.gates.find(g => g.id === id);
+const strike = enemy => {
+  S.player.x = enemy.x - 49;
+  S.player.y = enemy.y;
+  H.face(1, 0);
+  S.player.atkCd = 0;
+  H.swing();
+};
+ok("古い入口の復帰位置から回廊と寄り道の宝箱まで歩ける",
+  moveRoute([540, 213], [792, 213], [792, 258]) && S.flags.castleKittenFound);
+ok("宝箱の子ネコはクリアに必須の鍵を使わない",
+  S.chests.find(c => c.id === "castle_kitten_chest").opened && Object.keys(S.items).length === 0);
+ok("回廊を歩くとかげマント戦が始まり、手前に復帰地点がある",
+  moveRoute([792, 210], [1022, 215]) && S.flags.castleDuelStarted && S.respawn.x === 972);
+const manto = enemyInCastle("castle_manto");
+strike(manto);
+ok("突進前のかげマントに剣が通らず、まおうの間は閉じている",
+  manto.hp === manto.maxHp && !castleGate("gate_castle_duel").open);
+// マントを柱の中心へ向け、壁に当たるまでフレームを進める。
+const pillar = S.obstacles.find(o => o.sprite === "castle-pillar" && o.x < 1300 && o.y < 350);
+manto.x = pillar.x + 62;
+manto.y = pillar.y + pillar.r * 0.2 - manto.size * 0.28;
+manto.dashX = -1;
+manto.dashY = 0;
+manto.chargeState = "dash";
+manto.chargeT = 1;
+S.player.x = pillar.x - 72;
+S.player.y = pillar.y + 72;
+run(15);
+ok("柱に突進したかげマントにすきができる",
+  manto.chargeState === "dizzy" && S.floaters.some(f => f.text === "マントが はさまった！"));
+strike(manto);
+run(24);
+manto.chargeState = "dizzy";
+strike(manto);
+run(28);
+ok("すきに攻撃して勝つとまおうの間への扉が開く",
+  S.flags.castleMantoDefeated && !manto.alive && castleGate("gate_castle_duel").open && H.load().flags.castleMantoDefeated);
+
+ok("次の部屋まで歩くと魔王の弾の段階が始まる",
+  moveRoute([1310, 222], [1595, 224]) && S.flags.castleBossArrived && S.respawn.x === 1558);
+let maou = enemyInCastle("castle_maou");
+const moonSwitch = () => S.crystalSwitches.find(s => s.id === "castle_moon_windmill");
+S.player.x = 1926;
+S.player.y = 280;
+S.player.invT = 60;
+H.face(0, -1);
+H.throwBoomerang();
+let fired = false;
+for (let i = 0; i < 100; i++) {
+  run(1);
+  fired ||= S.bullets.some(b => b.sourceId === maou.id);
+}
+ok("第1段階の魔王は弾を撃ち、月の風車はまだ回せない", maou.castlePhase === 1 && !moonSwitch().active);
+ok("魔王の弾が発射される", fired);
+strike(maou);
+run(30);
+strike(maou);
+run(35);
+ok("魔王の体力が段階の境目に達すると突進に変わる",
+  S.flags.castleBossPhase2 && maou.behavior === "charge" && maou.hp === 28);
+G.start("stage4", { continue: true });
+run(3);
+maou = enemyInCastle("castle_maou");
+S.player.invT = 60;
+ok("再開しても第2段階と開けた扉を保持し、面名で突進の予告を隠さない",
+  maou.alive && maou.castlePhase === 2 && maou.hp === 28 && castleGate("gate_castle_duel").open && S.titleT === 0);
+maou.chargeState = "dizzy";
+strike(maou);
+run(25);
+maou.chargeState = "dizzy";
+strike(maou);
+run(32);
+ok("突進のすきに反撃すると手下2体と影のよろいが現れる",
+  S.flags.castleBossPhase3 && maou.shadowArmor && maou.hp === 12 &&
+  S.enemies.filter(e => e.alive && e.spawnIf === "castleBossPhase3").length === 2);
+strike(maou);
+ok("影のよろいをまとった魔王は剣をはじく", maou.hp === 12);
+S.player.invT = 0;
+H.hurt(S.player.hp);
+run(115);
+ok("やられても第3段階を部屋の入口からやり直せる",
+  S.player.x === S.respawn.x && S.respawn.x === 1558 && maou.hp === 12 && maou.shadowArmor);
+const bat = enemyInCastle("castle_bat_0");
+ok("出現した手下をクリック相当の操作でミィに指示できる",
+  H.tapEnemy(bat.x, bat.y) === bat.id && S.partner.target === bat);
+S.player.x = 1926;
+S.player.y = 280;
+S.player.invT = 60;
+H.face(0, -1);
+S.player.atkCd = 0;
+H.throwBoomerang();
+run(84);
+ok("風車にブーメランが当たり、月明かりでよろいが外れる",
+  moonSwitch().active && S.flags.castleMoonlight && !maou.shadowArmor);
+strike(maou);
+run(29);
+strike(maou);
+run(32);
+ok("魔王に勝つと手下と弾が消え、牢のカギの場面へ向かえる",
+  S.flags.castleBossDefeated && !maou.alive && !S.enemies.some(e => e.alive) && S.bullets.length === 0);
+ok("カギを受け取り牢を開けて、ハナのいる部屋に歩いて入れる",
+  moveRoute([2110, 285], [2215, 282], [2286, 282]) && S.flags.castleHanaFreed && castleGate("gate_hana_cell").open);
+H.press("d", true);
+run(13);
+H.press("d", false);
+ok("ハナがランプをともしてエンディングが表示される",
+  S.flags.castleLit && S.flags.castleFinished && S.endingVisible &&
+  !els["game-ending"].classList.contains("hidden") && H.load().flags.castleFinished);
+G.start("stage4", { continue: true });
+run(2);
+ok("クリア後の『つづきから』でエンディングを見られる", S.endingVisible && S.respawn.x === 2345);
+G.start("stage4", { continue: false });
+ok("面選択から遊び直すと通常のゲーム画面と仕掛けに戻る",
+  !S.endingVisible && els["game-ending"].classList.contains("hidden") && !S.flags.castleFinished);
 
 // 結果出力
 let err = 0;

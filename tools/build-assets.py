@@ -307,6 +307,7 @@ def build():
         {"id": "stage1-chest-closed", "label": "森の たからばこ", "group": "thing", "w": 128, "h": 128, "r": 0, "size": 64, "em": "🎁"},
         {"id": "stage1-chest-open", "label": "森の あいた たからばこ", "group": "thing", "w": 128, "h": 128, "r": 0, "size": 64, "em": "📭"},
         {"id": "stage1-stone-arch", "label": "森の 石門", "group": "build", "w": 384, "h": 254, "r": 0, "size": 164, "em": "🚪"},
+        {"id": "castle-pillar", "label": "おしろの 石の はしら", "group": "build", "w": 122, "h": 224, "r": 36, "size": 140, "em": "🧱"},
         {"id": "tree-canopy", "label": "きの はっぱ", "group": "tree", "w": 150, "h": 135, "r": 0, "size": 70, "em": "🌿"},
         {"id": "tree-canopy2", "label": "きの はっぱ2", "group": "tree", "w": 146, "h": 142, "r": 0, "size": 70, "em": "🌿"},
         {"id": "waterfall", "label": "たき", "group": "land", "w": 180, "h": 96, "r": 42, "size": 96, "em": "🌊"},

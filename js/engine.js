@@ -1161,6 +1161,20 @@
     }
   }
 
+  const stageTools = { saveGame, setGateOpen, addPartner };
+
+  function showEnding(visible) {
+    if (G.endingVisible === visible) return;
+    G.endingVisible = visible;
+    document.getElementById("game-ending")?.classList.toggle("hidden", !visible);
+    document.getElementById("game-container")?.classList.toggle("ending-visible", visible);
+    if (visible) {
+      G.keys = {};
+      G.stick = { x: 0, y: 0 };
+      document.getElementById("btn-ending-title")?.focus();
+    }
+  }
+
   // ---- しょきか ----
   function setup(scenario) {
     invalidateAreaChunks();
@@ -1295,6 +1309,9 @@
     G.checkpoints = (scenario.checkpoints || []).map((c) => ({ ...c, _done: false }));
     G.cooperativeSwitch = scenario.cooperativeSwitch || null;
     G.drawStageGround = scenario.drawGround || null;
+    G.updateStage = scenario.update || null;
+    G.endingFlag = scenario.endingFlag || null;
+    showEnding(!!(G.endingFlag && G.flags[G.endingFlag]));
 
     // とびら：かべ(木/レンガ)を 障害物に くわえる（あいたら 消える）
     G.gates = (scenario.gates || []).filter(condOk).map((g) => ({
@@ -1891,15 +1908,19 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         praise = "ガードくずし！💥";
       }
 
-      e.chargeState = "dizzy";
-      e.chargeT = 3.2;
+      if (!e.noBoomerangStun) {
+        e.chargeState = "dizzy";
+        e.chargeT = 3.2;
+      } else {
+        praise = null;
+      }
       const length = Math.hypot(moveX, moveY) || 1;
       hitEnemy(e, dmg, moveX / length, moveY / length, praise);
       b.returning = true;
     }
 
     for (const s of G.crystalSwitches) {
-      if (!s.active && Math.hypot(b.x - s.x, b.y - s.y) < b.r + (s.r || 26) + 18) {
+      if (!s.active && condOk(s) && Math.hypot(b.x - s.x, b.y - s.y) < b.r + (s.r || 26) + 18) {
         activateCrystalSwitch(s);
         b.returning = true;
         break;
@@ -1913,7 +1934,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     if (s.flag) G.flags[s.flag] = true;
     Sfx.play("switch");
     Sfx.play("solved");
-    if (!s.gatePraise) addFloater(s.x, s.y - 32, "スイッチON！✨", "#55ffaa");
+    if (!s.gatePraise) addFloater(s.x, s.y - 32, s.praise || "スイッチON！✨", "#55ffaa");
     G.shake = 6;
     if (s.targetGateId) {
       for (const g of G.gates) {
@@ -2004,7 +2025,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
     // 剣でのクリスタルスイッチ起動
     for (const s of (G.crystalSwitches || [])) {
-      if (s.active || s.boomerangOnly) continue;
+      if (s.active || s.boomerangOnly || !condOk(s)) continue;
       const d = Math.hypot(s.x - p.x, s.y - p.y);
       if (d < reach + (s.r || 24)) {
         activateCrystalSwitch(s);
@@ -2016,6 +2037,15 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
   // てきに ダメージ（剣でも ミィでも ここを 通す＝手ざわりを そろえる）
   function hitEnemy(e, dmg, nx, ny, praise) {
+    if (e.shadowArmor || (e.guardDuringCharge && e.chargeState !== "dizzy")) {
+      if (!e.guardCueT) {
+        addFloater(e.x, e.y - 48, e.shadowArmor ? "かげの よろい！" : "まだ すきが ない！", "#ddc6ff");
+        Sfx.play("shield");
+        e.guardCueT = 0.9;
+      }
+      return;
+    }
+    if (e.minimumHp && e.hp <= e.minimumHp) return;
     const big = !!praise;
     e.flashT = big ? 0.2 : 0.12;
     e.knockX = (nx || 0) * (big ? 420 : 260);
@@ -2030,7 +2060,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       Sfx.play(big ? "nice" : "dummy");
       return;
     }
-    e.hp -= dmg;
+    e.hp = e.minimumHp ? Math.max(e.minimumHp, e.hp - dmg) : e.hp - dmg;
     // ★ほめる ことばは、成こう した ときだけ 出す（せつめいは しない）
     if (praise) {
       addFloater(e.x, e.y - 62, praise, "#ffe36b");
@@ -2084,8 +2114,13 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     const e = G.enemies.filter((x) => x.id === foeId)[0];
     if (e) {
       // てきを こっそり よわく する（画面には 出さない）
-      e.maxHp = Math.max(4, Math.round(e.maxHp * 0.8));
-      e.hp = e.maxHp;
+      if (e.retryHp) {
+        if (e.dashSpeed) e.dashSpeed = Math.max(220, e.dashSpeed * 0.9);
+        if (e.bulletSpeed) e.bulletSpeed = Math.max(106, e.bulletSpeed * 0.9);
+      } else {
+        e.maxHp = Math.max(4, Math.round(e.maxHp * 0.8));
+        e.hp = e.maxHp;
+      }
       e.attack = Math.max(1, e.attack - 1);
       if (e.windupSec) e.windupSec = Math.min(2.4, e.windupSec + 0.2); // よける ゆうよを ふやす
     }
@@ -2129,8 +2164,13 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       if (!e.alive) continue;
       e.x = e.home.x;
       e.y = e.home.y;
-      e.hp = e.maxHp;
+      e.hp = e.retryHp || e.maxHp;
       e.knockT = 0;
+      if (e.arena) {
+        e.chargeState = "wait";
+        e.chargeT = 1.1;
+        e.shootCd = e.shootInterval || 1.1;
+      }
     }
     if (G.partner) {
       G.partner.x = p.x - 44;
@@ -2148,6 +2188,10 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
   // ---- こうしん（毎フレーム） ----
   function update(dt) {
+    if (G.endingFlag && G.flags[G.endingFlag]) {
+      showEnding(true);
+      return;
+    }
     if (G.titleT > 0) G.titleT -= dt;
     if (G.cut) {
       updateCutscene(dt);
@@ -2180,6 +2224,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     }
     updatePlayer(dt);
     checkTriggers(); // ぶつかって発生するイベント
+    if (!G.paused && G.updateStage) G.updateStage(G, Sfx, Dialogue, stageTools);
     if (G.paused) {
       updateCamera();
       return;
@@ -2578,7 +2623,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         // ★つぶやき（小さな もじ）… 止めない ので テンポが 落ちない
         if (t.mutter) addFloater(p.x, p.y - 46, t.mutter, "#dff");
         if (t.cutscene) startCutscene(t.cutscene);
-        else if (typeof t.action === "function") t.action(G, Sfx, Dialogue, { saveGame, setGateOpen, addPartner });
+        else if (typeof t.action === "function") t.action(G, Sfx, Dialogue, stageTools);
         else if (t.lines) Dialogue.open(t.name || "", t.lines);
         return;
       }
@@ -2725,6 +2770,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       e.phase += dt * (e.phaseSpeed || 4);
       if (e.flashT > 0) e.flashT -= dt;
       if (e.touchCd > 0) e.touchCd -= dt;
+      if (e.guardCueT > 0) e.guardCueT = Math.max(0, e.guardCueT - dt);
       e.attackedT += dt; // こうげきして から の 時間（ジャスト反げき用）
 
       // 斬られて うしろに さがる
@@ -2735,6 +2781,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         e.knockX *= 0.86;
         e.knockY *= 0.86;
         resolveObstacles(e, ENEMY_R);
+        confineEnemy(e);
       }
 
       // 主人公との衝突・重なり防止およびバウンス
@@ -2797,7 +2844,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       if (e.dummy) continue;
 
       const engaged =
-        !!pt &&
+        !e.unstoppable && !!pt &&
         pt.state === "attack" &&
         pt.target === e &&
         dist(pt.x, pt.y, e.x, e.y) <= 52;
@@ -2816,6 +2863,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         const px = e.x,
           py = e.y;
         moveEnemy(e, dt, p);
+        confineEnemy(e);
         // じっさいに うごいた 向きから むきと コマを きめる
         advanceWalk(e, dt, e.x - px, e.y - py);
       }
@@ -2947,6 +2995,13 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     }
   }
 
+  function confineEnemy(e) {
+    if (!e.arena) return;
+    const { x, y, w, h } = e.arena;
+    e.x = clamp(e.x, x, x + w);
+    e.y = clamp(e.y, y, y + h);
+  }
+
   // ---- 突進ネコ ----
   //   ためる → まっすぐ とつげき → かべに ぶつかって 目を まわす
   //   ★目を まわして いる あいだが チャンス（ダメージ 2ばい）
@@ -3004,12 +3059,15 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       e.x += e.dashX * sp * dt;
       e.y += e.dashY * sp * dt;
       resolveObstacles(e, ENEMY_R);
+      confineEnemy(e);
       const moved = dist(e.x, e.y, bx, by);
       // かべに ぶつかった（思ったより すすめなかった）or 時間ぎれ
-      if (moved < sp * dt * 0.5 || e.chargeT <= 0) {
+      const hitWall = moved < sp * dt * 0.5;
+      if (hitWall || e.chargeT <= 0) {
         e.chargeState = "dizzy";
         e.chargeT = e.dizzySec || 1.8;
-        addFloater(e.x, e.y - 40, "目が まわる…💫", "#9fd");
+        const message = (hitWall && e.wallDizzyMessage) || e.dizzyMessage || "目が まわる…💫";
+        addFloater(e.x, e.y - 40, message, "#9fd");
         Sfx.play("dizzy");
       }
       return;
@@ -3109,6 +3167,8 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         vy: (dy / dd) * sp,
         dmg: e.bulletDamage || 1,
         kind: isSpider ? "web" : (e.bulletKind || "normal"),
+        hitPlayerWithPartner: e.bulletHitsPlayer,
+        sourceId: e.id,
         sprite: isSpider ? "🕸️" : e.bulletSprite,
         color: e.bulletColor || "#ff5a5a",
         r: e.bulletR || 7,
@@ -3170,9 +3230,11 @@ const BOOMERANG_CHARGE_TIME = 0.85;
         if (pt.hp <= 0) faint(pt);
         continue;
       }
-      // あいぼうがいない場合、リイコに当たる（無敵時間中はすり抜ける）
-      if (p && (!pt || pt.state === "rest") && p.invT <= 0 && G.downT <= 0 && dist(b.x, b.y, p.x, p.y) < PLAYER_R + 6) {
+      // 魔王の弾は、あいぼうがいてもリイコに当たる。
+      if (p && (b.hitPlayerWithPartner || !pt || pt.state === "rest") &&
+          p.invT <= 0 && G.downT <= 0 && dist(b.x, b.y, p.x, p.y) < PLAYER_R + 6) {
         b.life = 0;
+        if (b.hitPlayerWithPartner) G.lastFoe = b.sourceId;
         damagePlayer(b.dmg || 1);
         continue;
       }
@@ -3938,6 +4000,13 @@ const BOOMERANG_CHARGE_TIME = 0.85;
           if (e.behavior === "shield") {
             drawSprite("🛡️", ex + ox - 18, ey + oy - 4, 24);
           }
+          if (e.shadowArmor) {
+            ctx.beginPath();
+            ctx.ellipse(ex + ox, ey + oy + bob, e.size * 0.41, e.size * 0.50, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = "#be91fa";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          }
           if (e.chargeState === "dizzy" && e.behavior !== "charge") {
             const a = e.phase * 3;
             drawSprite("🌀", ex + ox + Math.cos(a) * 14, ey + oy - top - 10, 26);
@@ -3950,7 +4019,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
 
     // クリスタルスイッチ（遠隔スイッチ）
     for (const s of (G.crystalSwitches || [])) {
-      if (s.customDraw || !onScreen(s.x, s.y, 60)) continue;
+      if (s.customDraw || !condOk(s) || !onScreen(s.x, s.y, 60)) continue;
       renderables.push({
         baseY: s.y + 12,
         draw: () => {
@@ -4786,6 +4855,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       if (ev.buttons) handlePointer(ev.clientX, ev.clientY, false);
     });
     window.addEventListener("keydown", (e) => {
+      if (!G.running || G.endingVisible) return;
       const isAction = e.key === "j" || e.key === "J" || e.key === " ";
 
       // 会話中の数字キーによる選択肢決定
@@ -4823,6 +4893,7 @@ const BOOMERANG_CHARGE_TIME = 0.85;
       G.keys[e.key] = true;
     });
     window.addEventListener("keyup", (e) => {
+      if (!G.running || G.endingVisible) return;
       if (e.key === " ") {
         e.preventDefault();
         endBoomerangCharge("space", true);
@@ -4986,6 +5057,8 @@ const BOOMERANG_CHARGE_TIME = 0.85;
     },
     stop() {
       G.running = false;
+      G.keys = {};
+      showEnding(false);
       Bgm.stop(0.4);
     },
     // BGM（音楽）のそうさ

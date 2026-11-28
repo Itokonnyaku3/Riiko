@@ -4,7 +4,7 @@
   content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
 />
 <title>ねこの相棒とふしぎの島</title>
-<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/style.css?v=20261128_finale" />
 
 <!-- ===== パスワードのとびら（かんたんな目隠し） ===== -->
 <div id="gate" class="overlay">
@@ -83,11 +83,19 @@
     <button id="btn-sound" class="cornerbtn" aria-label="おんがく" title="BGMの オン／オフ">🎵</button>
     <button id="btn-title" class="cornerbtn" aria-label="タイトルへ" title="タイトルへ もどる">🏠</button>
     <button id="btn-help" class="cornerbtn" aria-label="おたすけ" title="おたすけモード">🆘</button>
+
+    <section id="game-ending" class="hidden" aria-labelledby="game-ending-title">
+      <img src="assets/ending-castle.webp" alt="明かりがもどった おしろを、ハナとリイコが ならんで かえる" loading="lazy" />
+      <div class="ending-caption">
+        <h1 id="game-ending-title">ハナを たすけた！</h1>
+        <button id="btn-ending-title">タイトルへ</button>
+      </div>
+    </section>
   </div>
 </div>
 
 <!-- マップの パーツの 絵（tools/build-assets.py が つくる） -->
-<script src="js/assets-data.js?v=20261127_forest_arch"></script>
+<script src="js/assets-data.js?v=20261128_finale"></script>
 <script src="js/assets.js?v=20261127_forest_arch"></script>
 <script src="js/mapdata.js?v=20261128_fort"></script>
 <script src="js/ground-painter.js?v=20261127_terrain"></script>
@@ -95,13 +103,14 @@
 <script src="js/maps/stage1.js?v=20261127_castle_clearing"></script>
 <script src="js/maps/stage2.js?v=20261127_terrain"></script>
 <script src="js/maps/stage3.js?v=20261128_fort"></script>
-<script src="js/maps/stage4.js?v=20261128_castle"></script>
+<script src="js/maps/stage4.js?v=20261128_finale"></script>
 <!-- ぜんたいの せってい（あいことば・キャラの絵・面の じゅんばん） -->
 <script src="js/scenario.js?v=20260906_1145"></script>
 <!-- 面ごとの おはなし -->
 <script src="js/stages/stage1.js?v=20260906_1145"></script>
 <script src="js/stages/stage2.js?v=20260906_1145"></script>
 <script src="js/stages/stage3.js?v=20261128_fort"></script>
-<script src="js/stages/stage4.js?v=20261128_castle"></script>
-<script src="js/engine.js?v=20261128_castle"></script>
-<script src="js/main.js?v=20260906_1145"></script>
+<script src="js/stages/stage4-finale.js?v=20261128_finale"></script>
+<script src="js/stages/stage4.js?v=20261128_finale"></script>
+<script src="js/engine.js?v=20261128_finale"></script>
+<script src="js/main.js?v=20261128_finale"></script>

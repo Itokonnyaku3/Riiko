@@ -4,6 +4,7 @@
   const map = MapData.build(data);
   const puzzle = data.cooperativeSwitch;
   const windmill = map.crystalSwitches[0];
+  const finale = window.Stage4Finale;
 
   function masonry(ctx, x, y, w, h) {
     ctx.save();
@@ -159,7 +160,7 @@
     ctx.fillRect(0, 848, 1080, 156);
     ctx.fillStyle = "#27283b";
     ctx.fillRect(0, 235, 160, 613);
-    ctx.fillRect(920, 235, 160, 613);
+    ctx.fillRect(900, 270, 20, 578);
     masonry(ctx, 160, 267, 30, 581);
     masonry(ctx, 890, 267, 30, 581);
     drawHallRug(ctx);
@@ -211,17 +212,22 @@
       ctx.fillRect(548, 297, 8, 8);
     }
     for (const x of [434, 646]) lantern(ctx, x, 296);
+    finale.draw(ctx, game, masonry, lantern, drawWindmill);
   }
 
   window.STAGES.stage4 = {
     ...map,
     title: "4面 やみのしろ",
     player: { ...map.player, walk: window.WALKS.player },
+    enemies: map.enemies.map(e => ({ ...e, walk: window.WALKS[e.walkKey] })),
+    triggers: finale.triggers(map.triggers),
     weapons: ["sword", "boomerang"],
     partner: { sprite: "🐱", name: "ミィ", maxHp: 14, attack: 6 },
     fairy: { sprite: "🧚", name: "ベル", size: 46, potions: 2 },
     cooperativeSwitch: puzzle,
     drawGround: drawCastleGround,
+    update: finale.update,
+    endingFlag: "castleFinished",
     hints: [
       {
         ifNot: "castleBridgeDown",
@@ -241,7 +247,7 @@
         ],
         point: puzzle.cat,
       },
-      { lines: ["ハナちゃんが まってるよ。ひらいた とびらの 先へ！"] },
+      ...finale.hints,
     ],
   };
 })();

@@ -20,6 +20,7 @@
   const newBtn = document.getElementById("gate-new");
   const errEl = document.getElementById("gate-error");
   const titleBtn = document.getElementById("btn-title");
+  const endingTitleBtn = document.getElementById("btn-ending-title");
   const soundBtn = document.getElementById("btn-sound");
   const editorBadge = document.getElementById("gate-editor-badge");
   const editorResetBtn = document.getElementById("gate-editor-reset");
@@ -160,13 +161,14 @@
   }
 
   // ゲーム中からタイトル画面へもどる
-  if (titleBtn) {
-    titleBtn.addEventListener("click", () => {
-      if (window.RiikoGame.stop) window.RiikoGame.stop();
-      gate.style.display = "flex";
-      showMenu();
-    });
+  function returnToTitle() {
+    if (window.RiikoGame.stop) window.RiikoGame.stop();
+    gate.style.display = "flex";
+    showMenu();
+    if (contBtn && !contBtn.classList.contains("hidden")) contBtn.focus();
   }
+  titleBtn?.addEventListener("click", returnToTitle);
+  endingTitleBtn?.addEventListener("click", returnToTitle);
 
   // BGM（音楽）のオン・オフ切り替え
   function updateSoundBtn() {
